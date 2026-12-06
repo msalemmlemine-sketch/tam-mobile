@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../repositories/user_repository.dart';
 import '../services/auth_service.dart';
+import 'auth/change_password_screen.dart';
 import 'auth/login_screen.dart';
 import 'root_shell.dart';
 
@@ -15,7 +17,7 @@ class AuthGate extends StatefulWidget {
 
 class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   final _auth = AuthService();
-  late Future<bool> _sessionValid;
+  late Future<AppUser?> _sessionValid;
 
   @override
   void initState() {
@@ -24,23 +26,26 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
     _sessionValid = _check();
   }
 
-  Future<bool> _check() async {
+  Future<AppUser?> _check() async {
     try {
       final hasSession = await _auth.hasActiveSession();
-      if (!hasSession) return false;
+      if (!hasSession) return null;
       final user = await _auth.currentUser();
-      if (user == null) { await _auth.logout(); return false; }
+      if (user == null || !user.isActive) {
+        await _auth.logout();
+        return null;
+      }
       final expired = await _auth.isSessionExpired();
       if (expired) {
         await _auth.logout();
-        return false;
+        return null;
       }
       await _auth.refreshActivity();
-      return true;
+      return user;
     } catch (_) {
       // أي خطأ غير متوقع (غالباً انقطاع شبكة) يُعامَل كغياب جلسة
       // صالحة بدل تعليق الشاشة على دائرة تحميل دائمة.
-      return false;
+      return null;
     }
   }
 
@@ -61,14 +66,19 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<bool>(
+    return FutureBuilder<AppUser?>(
       future: _sessionValid,
       builder: (context, snapshot) {
-        if (!snapshot.hasData) {
+        if (snapshot.connectionState != ConnectionState.done) {
           return const Scaffold(
-              body: Center(child: CircularProgressIndicator()));
+            body: Center(child: CircularProgressIndicator()),
+          );
         }
-        return snapshot.data! ? const RootShell() : const LoginScreen();
+        final user = snapshot.data;
+        if (user == null) return const LoginScreen();
+        if (user.mustChangePassword)
+          return ChangePasswordScreen(userId: user.id);
+        return RootShell(key: ValueKey((user.id, user.role)));
       },
     );
   }

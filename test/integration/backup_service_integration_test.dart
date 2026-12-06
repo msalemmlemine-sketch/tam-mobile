@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tam_mobile/core/database/app_database.dart';
 import 'package:tam_mobile/models/district.dart';
 import 'package:tam_mobile/repositories/district_repository.dart';
 import 'package:tam_mobile/services/backup_service.dart';
@@ -41,6 +40,7 @@ void main() {
   });
 
   test('restoreBackup يستبدل البيانات الحالية فعليًا ببيانات النسخة المستعادة', () async {
+    final baseline = (await districtRepo.getAll()).length;
     await districtRepo.create(
         District(name: 'بيانات قديمة قبل النسخ', createdAt: DateTime.now().toIso8601String()));
     final backupBeforeChange = await backupService.createBackup();
@@ -50,17 +50,19 @@ void main() {
     // تعيدها فعليًا للحالة القديمة، لا مجرد نجاح شكلي.
     await districtRepo.create(
         District(name: 'بيانات جديدة بعد النسخ', createdAt: DateTime.now().toIso8601String()));
-    expect((await districtRepo.getAll()).length, 2);
+    expect((await districtRepo.getAll()).length, baseline + 2);
 
     final restoreResult = await backupService.restoreBackup(backupBeforeChange.filePath!);
     expect(restoreResult.success, isTrue);
 
     final districtsAfterRestore = await districtRepo.getAll();
-    expect(districtsAfterRestore.length, 1);
-    expect(districtsAfterRestore.single.name, 'بيانات قديمة قبل النسخ');
+    expect(districtsAfterRestore.length, baseline + 1);
+    expect(districtsAfterRestore.map((d) => d.name), contains('بيانات قديمة قبل النسخ'));
+    expect(districtsAfterRestore.map((d) => d.name), isNot(contains('بيانات جديدة بعد النسخ')));
   });
 
   test('restoreBackup يرفض ملفًا غير صالح ولا يمس البيانات الحالية إطلاقًا', () async {
+    final baseline = (await districtRepo.getAll()).length;
     await districtRepo.create(
         District(name: 'بيانات يجب ألا تتأثر', createdAt: DateTime.now().toIso8601String()));
 
@@ -71,7 +73,7 @@ void main() {
     expect(result.success, isFalse);
 
     final districts = await districtRepo.getAll();
-    expect(districts.length, 1);
-    expect(districts.single.name, 'بيانات يجب ألا تتأثر');
+    expect(districts.length, baseline + 1);
+    expect(districts.map((d) => d.name), contains('بيانات يجب ألا تتأثر'));
   });
 }

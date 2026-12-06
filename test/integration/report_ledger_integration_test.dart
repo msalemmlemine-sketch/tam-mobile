@@ -1,0 +1,131 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tam_mobile/core/database/app_database.dart';
+import 'package:tam_mobile/models/app_role.dart';
+import 'package:tam_mobile/models/member.dart';
+import 'package:tam_mobile/repositories/user_repository.dart';
+import 'package:tam_mobile/services/permission_service.dart';
+import 'package:tam_mobile/services/report_service.dart';
+
+import 'test_helper.dart';
+
+void main() {
+  const stamp = '2026-01-01';
+  late Directory temp;
+  late Member member;
+  late Member otherMember;
+  const admin = AppUser(
+    id: 99,
+    username: 'admin-test',
+    displayName: 'اختبار',
+    passwordHash: '',
+    passwordSalt: '',
+    mustChangePassword: false,
+    failedAttempts: 0,
+    role: AppRole.administrator,
+    isActive: true,
+  );
+
+  setUp(() async {
+    temp = await openFreshTestDatabase();
+    PermissionService.currentUser = admin;
+    final db = await AppDatabase.instance.database;
+    final district = await db.insert('districts', {
+      'name': 'اختبار',
+      'created_at': stamp,
+    });
+    final institution = await db.insert('institutions', {
+      'district_id': district,
+      'name': 'اختبار المؤسسة',
+      'created_at': stamp,
+    });
+    Future<Member> seedMember(String name) async {
+      final data = {
+        'district_id': district,
+        'institution_id': institution,
+        'name': name,
+        'created_at': stamp,
+        'updated_at': stamp,
+      };
+      final id = await db.insert('members', data);
+      return Member.fromMap({...data, 'id': id});
+    }
+
+    member = await seedMember('عضو 1');
+    otherMember = await seedMember('عضو 2');
+  });
+
+  tearDown(() async {
+    PermissionService.currentUser = null;
+    await closeTestDatabase(temp);
+  });
+
+  test(
+    'admin and member agree; historical days, voids, and report reads',
+    () async {
+      final db = await AppDatabase.instance.database;
+      final dueId = await db.insert('subscription_dues', {
+        'member_id': member.id,
+        'due_year': 2026,
+        'due_month': 1,
+        'amount': 170,
+        'created_at': stamp,
+      });
+      Future<void> payment(String date, int amount, {String? voided}) async {
+        final id = await db.insert('subscription_payments', {
+          'member_id': member.id,
+          'payment_year': 2026,
+          'payment_month': 1,
+          'payment_date': date,
+          'subscription_amount': amount,
+          'total_amount': amount,
+          'voided_at': voided,
+          'created_at': stamp,
+        });
+        await db.insert('payment_allocations', {
+          'payment_id': id,
+          'due_id': dueId,
+          'allocated_amount': amount,
+          'created_at': stamp,
+        });
+      }
+
+      await payment('2026-01-04', 40);
+      await payment('2026-01-08', 80, voided: '2026-01-09');
+      await payment('2026-02-04', 60);
+      final asOf = DateTime(2026, 1, 15);
+      final reports = ReportService();
+      final arrears = await reports.overdueReport(referenceDate: asOf);
+      final summary = arrears.singleWhere((row) => row.member.id == member.id);
+      expect(summary.totalDue, 170);
+      expect(summary.totalPaid, 40);
+      expect(summary.remaining, 130);
+      final receipts = await reports.paymentsReport(
+        from: DateTime(2026),
+        through: asOf,
+      );
+      expect(receipts.map((row) => row.payment.subscriptionAmount), [40]);
+      PermissionService.currentUser = AppUser(
+        id: 98,
+        username: 'member-test',
+        displayName: 'عضو',
+        passwordHash: '',
+        passwordSalt: '',
+        mustChangePassword: false,
+        failedAttempts: 0,
+        role: AppRole.member,
+        memberId: member.id,
+        isActive: true,
+      );
+      final ledger = await reports.ledgerForMember(member, referenceDate: asOf);
+      expect(ledger.remaining, summary.remaining);
+      await expectLater(
+        reports.ledgerForMember(otherMember),
+        throwsA(isA<StateError>()),
+      );
+      await expectLater(reports.overdueReport(), throwsA(isA<StateError>()));
+      expect(await db.query('subscription_dues'), hasLength(1));
+    },
+  );
+}

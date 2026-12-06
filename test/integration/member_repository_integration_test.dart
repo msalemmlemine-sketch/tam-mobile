@@ -24,9 +24,9 @@ void main() {
     await closeTestDatabase(tempDir);
   });
 
-  test('ينشئ قاعدة البيانات فارغة بجداولها الأساسية عند أول فتح', () async {
+  test('ينشئ قاعدة البيانات بلا منتسبين مع المقاطعات المرجعية', () async {
     expect(await memberRepo.countAll(), 0);
-    expect(await districtRepo.getAll(), isEmpty);
+    expect(await districtRepo.getAll(), isNotEmpty);
   });
 
   test('يضيف مقاطعة ثم مؤسسة تابعة لها ثم منتسبًا فيها', () async {

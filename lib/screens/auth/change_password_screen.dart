@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../../services/auth_service.dart';
-import '../root_shell.dart';
+import '../auth_gate.dart';
 
 class ChangePasswordScreen extends StatefulWidget {
   final int userId;
   final bool isForced;
-  const ChangePasswordScreen({super.key, required this.userId, this.isForced = true});
+  const ChangePasswordScreen({
+    super.key,
+    required this.userId,
+    this.isForced = true,
+  });
 
   @override
   State<ChangePasswordScreen> createState() => _ChangePasswordScreenState();
@@ -22,11 +26,31 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
-    await _auth.changePassword(widget.userId, _newPassCtrl.text);
-    if (!mounted) return;
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const RootShell()),
-    );
+    try {
+      await _auth.changePassword(widget.userId, _newPassCtrl.text);
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const AuthGate()),
+        (_) => false,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'تعذّر حفظ كلمة المرور. تحقق من الاتصال وأعد المحاولة.',
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _newPassCtrl.dispose();
+    _confirmCtrl.dispose();
+    super.dispose();
   }
 
   @override
@@ -54,7 +78,9 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
               TextFormField(
                 controller: _newPassCtrl,
                 obscureText: true,
-                decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة'),
+                decoration: const InputDecoration(
+                  labelText: 'كلمة المرور الجديدة',
+                ),
                 validator: (v) => (v == null || v.length < 6)
                     ? 'يجب أن تكون 6 أحرف على الأقل'
                     : null,
@@ -63,9 +89,12 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
               TextFormField(
                 controller: _confirmCtrl,
                 obscureText: true,
-                decoration: const InputDecoration(labelText: 'تأكيد كلمة المرور'),
-                validator: (v) =>
-                    v != _newPassCtrl.text ? 'كلمتا المرور غير متطابقتين' : null,
+                decoration: const InputDecoration(
+                  labelText: 'تأكيد كلمة المرور',
+                ),
+                validator: (v) => v != _newPassCtrl.text
+                    ? 'كلمتا المرور غير متطابقتين'
+                    : null,
               ),
               const SizedBox(height: 24),
               ElevatedButton(
@@ -74,7 +103,8 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                     ? const SizedBox(
                         width: 20,
                         height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2))
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
                     : const Text('حفظ'),
               ),
             ],

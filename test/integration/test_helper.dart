@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:tam_mobile/core/database/app_database.dart';
+import 'package:tam_mobile/repositories/user_repository.dart';
+import 'package:tam_mobile/services/permission_service.dart';
 
 const _pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
 
@@ -28,15 +30,15 @@ Future<Directory> openFreshTestDatabase() async {
 
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .setMockMethodCallHandler(_pathProviderChannel, (call) async {
-    switch (call.method) {
-      case 'getTemporaryDirectory':
-      case 'getApplicationDocumentsDirectory':
-      case 'getApplicationSupportDirectory':
-        return tempDir.path;
-      default:
-        return null;
-    }
-  });
+        switch (call.method) {
+          case 'getTemporaryDirectory':
+          case 'getApplicationDocumentsDirectory':
+          case 'getApplicationSupportDirectory':
+            return tempDir.path;
+          default:
+            return null;
+        }
+      });
 
   // إغلاق أي اتصال سابق مفتوح من اختبار قبله (AppDatabase singleton).
   await AppDatabase.instance.close();
@@ -44,11 +46,14 @@ Future<Directory> openFreshTestDatabase() async {
 
   // يفتح قاعدة جديدة فارغة وينفّذ onCreate/seed الحقيقيَّين.
   await AppDatabase.instance.database;
+  // Repository tests run as an explicitly authorized fixture, never as anonymous.
+  PermissionService.currentUser = await UserRepository().getByUsername('admin');
 
   return tempDir;
 }
 
 Future<void> closeTestDatabase(Directory tempDir) async {
+  PermissionService.currentUser = null;
   await AppDatabase.instance.close();
   AppDatabase.testDbPathOverride = null;
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

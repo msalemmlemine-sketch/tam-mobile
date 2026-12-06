@@ -41,9 +41,10 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
       if (mounted) {
         setState(() {
           _errors = result.errors;
-          _status = result.failed == 0
-              ? 'تمت المزامنة بنجاح'
-              : 'اكتملت مع وجود ${result.failed} أخطاء';
+          _status =
+              result.failed == 0 && result.errors.isEmpty && result.pulled > 0
+                  ? 'تمت المزامنة بنجاح'
+                  : 'المزامنة لم تكتمل؛ راجع التفاصيل';
         });
       }
     } catch (e) {
@@ -90,8 +91,8 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
         lastErrors = result.errors;
         await _refresh();
         if (mounted) {
-          setState(() => _status =
-              'رُفع $totalPushed من $queued — المتبقي $_pending');
+          setState(() =>
+              _status = 'رُفع $totalPushed من $queued — المتبقي $_pending');
         }
         if (_pending == 0 || result.pushed == 0) break;
       }
@@ -188,8 +189,7 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
           _errorBox(
             'أخطاء العمليات المعلقة',
             _failed
-                .map((r) =>
-                    '#${r['id']} ${r['table_name']} ${r['operation']} '
+                .map((r) => '#${r['id']} ${r['table_name']} ${r['operation']} '
                     '(محاولات: ${r['attempt_count']})\n${r['last_error']}')
                 .toList(),
           ),
