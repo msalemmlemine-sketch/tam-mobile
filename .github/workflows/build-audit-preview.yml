@@ -27,6 +27,8 @@ jobs:
           if [ -f test/widget_test.dart ] && ! git ls-files --error-unmatch test/widget_test.dart >/dev/null 2>&1; then
             rm test/widget_test.dart
           fi
+      - name: Configure Android library desugaring for local notifications
+        run: python3 tools/configure_notifications_android.py
       - name: Give the preview its own Android app identity
         run: |
           python3 - <<'PY'
