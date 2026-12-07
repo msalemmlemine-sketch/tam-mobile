@@ -21,6 +21,7 @@ class AuthService {
   final SecureKvStore _storage;
   static const _sessionKey = 'tam_session_user_id';
   static const _lastActivityKey = 'tam_last_activity';
+  static const _rememberDeviceKey = 'tam_remember_device';
 
   String? lastError;
 
@@ -31,8 +32,9 @@ class AuthService {
 
   Future<({LoginResult result, AppUser? user})> login(
     String username,
-    String password,
-  ) async {
+    String password, {
+    bool rememberDevice = false,
+  }) async {
     lastError = null;
     if (CloudConfig.enabled) {
       try {
@@ -54,7 +56,7 @@ class AuthService {
           await SupabaseService.client.auth.signOut();
           return (result: LoginResult.locked, user: user);
         }
-        await _storage.write(_sessionKey, user.id.toString());
+        await _saveSession(user.id, rememberDevice);
         await _touchActivity();
         PermissionService.currentUser = user;
         if (user.mustChangePassword) {
@@ -119,7 +121,7 @@ class AuthService {
       );
     }
     await _users.resetFailedAttempts(user.id);
-    await _storage.write(_sessionKey, user.id.toString());
+    await _saveSession(user.id, rememberDevice);
     await _touchActivity();
     PermissionService.currentUser = user;
     return (
@@ -193,6 +195,7 @@ class AuthService {
     PermissionService.currentUser = null;
     await _storage.delete(_sessionKey);
     await _storage.delete(_lastActivityKey);
+    await _storage.delete(_rememberDeviceKey);
   }
 
   Future<AppUser?> currentUser() async {
@@ -216,10 +219,22 @@ class AuthService {
       ? SupabaseService.session != null
       : (await _storage.read(_sessionKey)) != null;
 
+  Future<void> _saveSession(int id, bool rememberDevice) async {
+    if (rememberDevice) {
+      await _storage.write(_rememberDeviceKey, id.toString());
+    } else {
+      await _storage.delete(_rememberDeviceKey);
+    }
+    await _storage.write(_sessionKey, id.toString());
+  }
+
   Future<void> _touchActivity() async =>
       _storage.write(_lastActivityKey, DateTime.now().toIso8601String());
 
   Future<bool> isSessionExpired({int idleMinutes = 15}) async {
+    final id = await _storage.read(_sessionKey);
+    final rememberedId = await _storage.read(_rememberDeviceKey);
+    if (id != null && id == rememberedId) return false;
     final lastActivity = await _storage.read(_lastActivityKey);
     if (lastActivity == null) return false;
     final last = DateTime.tryParse(lastActivity);

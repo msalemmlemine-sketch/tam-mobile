@@ -9,6 +9,7 @@ import 'test_helper.dart';
 void main() {
   late Directory tempDir;
   late AuthService auth;
+  late InMemorySecureKvStore storage;
 
   setUp(() async {
     tempDir = await openFreshTestDatabase();
@@ -16,14 +17,16 @@ void main() {
     // (الذي يحتاج قناة منصّة غير متوفرة في اختبار Dart عادي) — لكن
     // بقية طبقة AuthService/UserRepository حقيقية بالكامل فوق
     // قاعدة بيانات SQLite حقيقية.
-    auth = AuthService(storage: InMemorySecureKvStore());
+    storage = InMemorySecureKvStore();
+    auth = AuthService(storage: storage);
   });
 
   tearDown(() async {
     await closeTestDatabase(tempDir);
   });
 
-  test('المستخدم الافتراضي admin/admin123 يسجّل الدخول ويُطلَب منه تغيير كلمة المرور',
+  test(
+      'المستخدم الافتراضي admin/admin123 يسجّل الدخول ويُطلَب منه تغيير كلمة المرور',
       () async {
     final outcome = await auth.login('admin', 'admin123');
     expect(outcome.result, LoginResult.mustChangePassword);
@@ -37,7 +40,8 @@ void main() {
     expect(await auth.hasActiveSession(), isFalse);
   });
 
-  test('تغيير كلمة المرور يسمح بتسجيل دخول ناجح كامل لاحقًا بلا إجبار على التغيير',
+  test(
+      'تغيير كلمة المرور يسمح بتسجيل دخول ناجح كامل لاحقًا بلا إجبار على التغيير',
       () async {
     final first = await auth.login('admin', 'admin123');
     await auth.changePassword(first.user!.id, 'كلمة_جديدة_قوية');
@@ -50,7 +54,8 @@ void main() {
     expect(oldAttempt.result, LoginResult.wrongPassword);
   });
 
-  test('5 محاولات فاشلة متتالية تقفل الحساب مؤقتًا، وحتى كلمة المرور الصحيحة تُرفَض أثناء القفل',
+  test(
+      '5 محاولات فاشلة متتالية تقفل الحساب مؤقتًا، وحتى كلمة المرور الصحيحة تُرفَض أثناء القفل',
       () async {
     for (var i = 0; i < 4; i++) {
       final outcome = await auth.login('admin', 'خطأ');
@@ -68,5 +73,32 @@ void main() {
     expect(await auth.hasActiveSession(), isTrue);
     await auth.logout();
     expect(await auth.hasActiveSession(), isFalse);
+  });
+  Future<void> ageSession() => storage.write('tam_last_activity',
+      DateTime.now().subtract(const Duration(days: 2)).toIso8601String());
+
+  test('ordinary shared-device sessions still time out', () async {
+    await auth.login('admin', 'admin123');
+    await ageSession();
+    expect(await AuthService(storage: storage).isSessionExpired(), isTrue);
+  });
+
+  test('remembered sessions survive reopening without saving the password',
+      () async {
+    await auth.login('admin', 'admin123', rememberDevice: true);
+    await ageSession();
+    final reopened = AuthService(storage: storage);
+    expect(await reopened.hasActiveSession(), isTrue);
+    expect(await reopened.isSessionExpired(), isFalse);
+    expect(await storage.read('tam_remember_device'), isNot('admin123'));
+    await reopened.logout();
+    expect(await reopened.hasActiveSession(), isFalse);
+    expect(await storage.read('tam_remember_device'), isNull);
+  });
+
+  test('remembering does not skip a required password change', () async {
+    final login = await auth.login('admin', 'admin123', rememberDevice: true);
+    expect(login.result, LoginResult.mustChangePassword);
+    expect((await auth.currentUser())?.mustChangePassword, isTrue);
   });
 }

@@ -27,26 +27,20 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
   }
 
   Future<AppUser?> _check() async {
-    try {
-      final hasSession = await _auth.hasActiveSession();
-      if (!hasSession) return null;
-      final user = await _auth.currentUser();
-      if (user == null || !user.isActive) {
-        await _auth.logout();
-        return null;
-      }
-      final expired = await _auth.isSessionExpired();
-      if (expired) {
-        await _auth.logout();
-        return null;
-      }
-      await _auth.refreshActivity();
-      return user;
-    } catch (_) {
-      // أي خطأ غير متوقع (غالباً انقطاع شبكة) يُعامَل كغياب جلسة
-      // صالحة بدل تعليق الشاشة على دائرة تحميل دائمة.
+    if (!await _auth.hasActiveSession()) return null;
+    if (await _auth.isSessionExpired()) {
+      await _auth.logout();
       return null;
     }
+    // A network/storage exception is not proof that the user signed out.
+    // The error view blocks privileged screens without deleting the session.
+    final user = await _auth.currentUser();
+    if (user == null || !user.isActive) {
+      await _auth.logout();
+      return null;
+    }
+    await _auth.refreshActivity();
+    return user;
   }
 
   @override
@@ -72,6 +66,34 @@ class _AuthGateState extends State<AuthGate> with WidgetsBindingObserver {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Scaffold(
             body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (snapshot.hasError) {
+          return Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                        'تعذّر التحقّق من الجلسة. تحقق من الإنترنت ثم أعد المحاولة.'),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => setState(() => _sessionValid = _check()),
+                      child: const Text('إعادة المحاولة'),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() {
+                        _sessionValid =
+                            _auth.logout().then<AppUser?>((_) => null);
+                      }),
+                      child: const Text('تسجيل الخروج'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           );
         }
         final user = snapshot.data;

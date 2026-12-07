@@ -19,6 +19,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   bool _loading = false;
   bool _obscure = true;
+  bool _rememberDevice = false;
   String? _error;
 
   Future<void> _submit() async {
@@ -29,8 +30,11 @@ class _LoginScreenState extends State<LoginScreen> {
     });
     late final ({LoginResult result, AppUser? user}) outcome;
     try {
-      outcome =
-          await _auth.login(_usernameCtrl.text.trim(), _passwordCtrl.text);
+      outcome = await _auth.login(
+        _usernameCtrl.text.trim(),
+        _passwordCtrl.text,
+        rememberDevice: _rememberDevice,
+      );
     } catch (_) {
       if (mounted)
         setState(() {
@@ -138,6 +142,19 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ? 'أدخل كلمة المرور'
                                   : null,
                               onFieldSubmitted: (_) => _submit(),
+                            ),
+                            CheckboxListTile(
+                              value: _rememberDevice,
+                              contentPadding: EdgeInsets.zero,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              title: const Text('أبقني مسجّلًا على هذا الجهاز'),
+                              subtitle: const Text(
+                                  'فعّل الخيار على جهازك الشخصي فقط.'),
+                              onChanged: _loading
+                                  ? null
+                                  : (value) => setState(
+                                        () => _rememberDevice = value ?? false,
+                                      ),
                             ),
                             if (_error != null) ...[
                               const SizedBox(height: 14),
