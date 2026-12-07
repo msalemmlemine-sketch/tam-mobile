@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../members/member_name.dart';
 
 import '../../models/app_role.dart';
 import '../../models/payment_method.dart';
@@ -49,9 +50,9 @@ class _PaymentsReportScreenState extends State<PaymentsReportScreen> {
   }
 
   void _load() => _future = _service.paymentsReport(
-    from: _range.start,
-    through: _range.end,
-  );
+        from: _range.start,
+        through: _range.end,
+      );
 
   Future<void> _chooseRange() async {
     final now = DateTime.now();
@@ -69,29 +70,34 @@ class _PaymentsReportScreenState extends State<PaymentsReportScreen> {
     });
   }
 
+  String _paymentDate(PaymentReportRow row) {
+    final recorded = row.recordedDate;
+    return recorded == null ? 'غير مسجل' : _date(recorded);
+  }
+
   List<String> _toRow(PaymentReportRow row) => [
-    _date(row.effectiveDate),
-    row.memberName,
-    row.districtName,
-    row.institutionName,
-    PaymentMethod.labelOf(row.payment.paymentMethod),
-    row.payment.paymentReference ?? '',
-    '${ledgerUnits(row.payment.subscriptionAmount)}',
-    '${ledgerUnits(row.payment.cardFee)}',
-    '${ledgerUnits(row.payment.totalAmount)}',
-  ];
+        _paymentDate(row),
+        row.memberName,
+        row.districtName,
+        row.institutionName,
+        PaymentMethod.labelOf(row.payment.paymentMethod),
+        row.payment.paymentReference ?? '',
+        '${ledgerUnits(row.payment.subscriptionAmount)}',
+        '${ledgerUnits(row.payment.cardFee)}',
+        '${ledgerUnits(row.payment.totalAmount)}',
+      ];
 
   List<String> _totals(List<PaymentReportRow> rows) => [
-    'الإجمالي',
-    '',
-    '',
-    '',
-    '',
-    '',
-    '${rows.fold<int>(0, (sum, row) => sum + ledgerUnits(row.payment.subscriptionAmount))}',
-    '${rows.fold<int>(0, (sum, row) => sum + ledgerUnits(row.payment.cardFee))}',
-    '${rows.fold<int>(0, (sum, row) => sum + ledgerUnits(row.payment.totalAmount))}',
-  ];
+        '',
+        'الإجمالي',
+        '',
+        '',
+        '',
+        '',
+        '${rows.fold<int>(0, (sum, row) => sum + ledgerUnits(row.payment.subscriptionAmount))}',
+        '${rows.fold<int>(0, (sum, row) => sum + ledgerUnits(row.payment.cardFee))}',
+        '${rows.fold<int>(0, (sum, row) => sum + ledgerUnits(row.payment.totalAmount))}',
+      ];
 
   Future<void> _export(List<PaymentReportRow> rows, {required bool pdf}) async {
     if (_exporting || !PermissionService.can(Permission.exportLists)) return;
@@ -107,6 +113,7 @@ class _PaymentsReportScreenState extends State<PaymentsReportScreen> {
           headers: _headers,
           rows: table,
           totalsRow: totals,
+          rightmostColumn: 1, // اسم المنتسب
         );
       } else {
         await _exportService.exportCsv(
@@ -127,167 +134,178 @@ class _PaymentsReportScreenState extends State<PaymentsReportScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('كشف الدفعات'),
-      actions: [
-        IconButton(
-          tooltip: 'تحديث',
-          onPressed: () => setState(_load),
-          icon: const Icon(Icons.refresh),
+        appBar: AppBar(
+          title: const Text('كشف الدفعات'),
+          actions: [
+            IconButton(
+              tooltip: 'تحديث',
+              onPressed: () => setState(_load),
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
         ),
-      ],
-    ),
-    body: Column(
-      children: [
-        OutlinedButton.icon(
-          onPressed: _chooseRange,
-          icon: const Icon(Icons.date_range),
-          label: Text(_rangeLabel),
-        ),
-        Expanded(
-          child: FutureBuilder<List<PaymentReportRow>>(
-            future: _future,
-            builder: (context, snapshot) {
-              if (snapshot.hasError) {
-                return Center(
-                  child: TextButton(
-                    onPressed: () => setState(_load),
-                    child: const Text('تعذّر تحميل كشف الدفعات. أعد المحاولة'),
-                  ),
-                );
-              }
-              if (snapshot.connectionState != ConnectionState.done ||
-                  !snapshot.hasData) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              final source = snapshot.data!;
-              final districts =
-                  source.map((r) => r.districtName).toSet().toList()..sort();
-              final methods =
-                  source.map((r) => r.payment.paymentMethod).toSet().toList()
+        body: Column(
+          children: [
+            OutlinedButton.icon(
+              onPressed: _chooseRange,
+              icon: const Icon(Icons.date_range),
+              label: Text(_rangeLabel),
+            ),
+            Expanded(
+              child: FutureBuilder<List<PaymentReportRow>>(
+                future: _future,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: TextButton(
+                        onPressed: () => setState(_load),
+                        child:
+                            const Text('تعذّر تحميل كشف الدفعات. أعد المحاولة'),
+                      ),
+                    );
+                  }
+                  if (snapshot.connectionState != ConnectionState.done ||
+                      !snapshot.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  final source = snapshot.data!;
+                  final districts = source
+                      .map((r) => r.districtName)
+                      .toSet()
+                      .toList()
                     ..sort();
-              final district = districts.contains(_district) ? _district : null;
-              final method = methods.contains(_method) ? _method : null;
-              final rows = source
-                  .where(
-                    (row) =>
-                        (district == null || row.districtName == district) &&
-                        (method == null || row.payment.paymentMethod == method),
-                  )
-                  .toList();
-              return Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            key: ValueKey((district, districts.join('|'))),
-                            value: district,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'المقاطعة',
-                            ),
-                            items: [
-                              const DropdownMenuItem<String>(
-                                child: Text('كل المقاطعات'),
+                  final methods = source
+                      .map((r) => r.payment.paymentMethod)
+                      .toSet()
+                      .toList()
+                    ..sort();
+                  final district =
+                      districts.contains(_district) ? _district : null;
+                  final method = methods.contains(_method) ? _method : null;
+                  final rows = source
+                      .where(
+                        (row) =>
+                            (district == null ||
+                                row.districtName == district) &&
+                            (method == null ||
+                                row.payment.paymentMethod == method),
+                      )
+                      .toList();
+                  return Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                key: ValueKey((district, districts.join('|'))),
+                                value: district,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'المقاطعة',
+                                ),
+                                items: [
+                                  const DropdownMenuItem<String>(
+                                    child: Text('كل المقاطعات'),
+                                  ),
+                                  for (final d in districts)
+                                    DropdownMenuItem(value: d, child: Text(d)),
+                                ],
+                                onChanged: (value) =>
+                                    setState(() => _district = value),
                               ),
-                              for (final d in districts)
-                                DropdownMenuItem(value: d, child: Text(d)),
-                            ],
-                            onChanged: (value) =>
-                                setState(() => _district = value),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            key: ValueKey((method, methods.join('|'))),
-                            value: method,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'طريقة الدفع',
                             ),
-                            items: [
-                              const DropdownMenuItem<String>(
-                                child: Text('كل الطرق'),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                key: ValueKey((method, methods.join('|'))),
+                                value: method,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'طريقة الدفع',
+                                ),
+                                items: [
+                                  const DropdownMenuItem<String>(
+                                    child: Text('كل الطرق'),
+                                  ),
+                                  for (final m in methods)
+                                    DropdownMenuItem(
+                                      value: m,
+                                      child: Text(PaymentMethod.labelOf(m)),
+                                    ),
+                                ],
+                                onChanged: (value) =>
+                                    setState(() => _method = value),
                               ),
-                              for (final m in methods)
-                                DropdownMenuItem(
-                                  value: m,
-                                  child: Text(PaymentMethod.labelOf(m)),
-                                ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${rows.length} دفعة — ${_totals(rows).last} أوقية',
+                              ),
+                            ),
+                            if (PermissionService.can(
+                                Permission.exportLists)) ...[
+                              IconButton(
+                                tooltip: 'تصدير PDF',
+                                onPressed: rows.isEmpty || _exporting
+                                    ? null
+                                    : () => _export(rows, pdf: true),
+                                icon: const Icon(Icons.picture_as_pdf_outlined),
+                              ),
+                              IconButton(
+                                tooltip: 'تصدير CSV',
+                                onPressed: rows.isEmpty || _exporting
+                                    ? null
+                                    : () => _export(rows, pdf: false),
+                                icon: const Icon(Icons.table_chart_outlined),
+                              ),
                             ],
-                            onChanged: (value) =>
-                                setState(() => _method = value),
-                          ),
+                          ],
                         ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${rows.length} دفعة — ${_totals(rows).last} أوقية',
-                          ),
-                        ),
-                        if (PermissionService.can(Permission.exportLists)) ...[
-                          IconButton(
-                            tooltip: 'تصدير PDF',
-                            onPressed: rows.isEmpty || _exporting
-                                ? null
-                                : () => _export(rows, pdf: true),
-                            icon: const Icon(Icons.picture_as_pdf_outlined),
-                          ),
-                          IconButton(
-                            tooltip: 'تصدير CSV',
-                            onPressed: rows.isEmpty || _exporting
-                                ? null
-                                : () => _export(rows, pdf: false),
-                            icon: const Icon(Icons.table_chart_outlined),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: rows.isEmpty
-                        ? const Center(
-                            child: Text('لا توجد دفعات ضمن هذه التصفية'),
-                          )
-                        : ListView.builder(
-                            itemCount: rows.length,
-                            itemBuilder: (_, index) {
-                              final row = rows[index];
-                              final p = row.payment;
-                              return ListTile(
-                                title: Text(row.memberName),
-                                subtitle: Text(
-                                  '${_date(row.effectiveDate)} • ${row.districtName} • '
-                                  '${PaymentMethod.labelOf(p.paymentMethod)}'
-                                  '${p.paymentReference?.isNotEmpty == true ? ' • ${p.paymentReference}' : ''}',
-                                ),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text('${ledgerUnits(p.totalAmount)} أوقية'),
-                                    PaymentReceiptButton(paymentId: p.id),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
-                  ),
-                ],
-              );
-            },
-          ),
+                      ),
+                      Expanded(
+                        child: rows.isEmpty
+                            ? const Center(
+                                child: Text('لا توجد دفعات ضمن هذه التصفية'),
+                              )
+                            : ListView.builder(
+                                itemCount: rows.length,
+                                itemBuilder: (_, index) {
+                                  final row = rows[index];
+                                  final p = row.payment;
+                                  return MemberNameTile(
+                                    name: row.memberName,
+                                    subtitle: Text(
+                                      '${_paymentDate(row)} • ${row.districtName} • '
+                                      '${PaymentMethod.labelOf(p.paymentMethod)}'
+                                      '${p.paymentReference?.isNotEmpty == true ? ' • ${p.paymentReference}' : ''}',
+                                    ),
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                            '${ledgerUnits(p.totalAmount)} أوقية'),
+                                        PaymentReceiptButton(paymentId: p.id),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
         ),
-      ],
-    ),
-  );
+      );
 }

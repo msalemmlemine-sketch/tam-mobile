@@ -32,11 +32,13 @@ class _LoginScreenState extends State<LoginScreen> {
       _loading = true;
       _error = null;
     });
+    final submittedUsername = _usernameCtrl.text;
+    final submittedPassword = _passwordCtrl.text;
     late final ({LoginResult result, AppUser? user}) outcome;
     try {
       outcome = await _auth.login(
-        _usernameCtrl.text.trim(),
-        _passwordCtrl.text,
+        submittedUsername.trim(),
+        submittedPassword,
         rememberDevice: _rememberDevice,
       );
     } catch (_) {
@@ -53,7 +55,11 @@ class _LoginScreenState extends State<LoginScreen> {
     });
     switch (outcome.result) {
       case LoginResult.success:
-        TextInput.finishAutofillContext(shouldSave: _savePassword);
+        TextInput.finishAutofillContext(
+          shouldSave: _savePassword &&
+              _usernameCtrl.text == submittedUsername &&
+              _passwordCtrl.text == submittedPassword,
+        );
         Navigator.of(context).pushReplacement(
             MaterialPageRoute(builder: (_) => const AuthGate()));
         break;
@@ -179,7 +185,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 title: const Text(
                                     'حفظ كلمة المرور في مدير أندرويد'),
                                 subtitle: const Text(
-                                    'يطلب أندرويد موافقتك عند نجاح الدخول.'),
+                                    'يلزم تفعيل خدمة الملء التلقائي في أندرويد.'),
                                 onChanged: _loading
                                     ? null
                                     : (value) => setState(() {

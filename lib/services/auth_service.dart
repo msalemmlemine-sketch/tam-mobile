@@ -12,6 +12,24 @@ import 'cloud_sync_engine.dart';
 
 enum LoginResult { success, wrongPassword, locked, mustChangePassword }
 
+enum PasswordChangeResult { changed, changedNeedsRefresh }
+
+enum PasswordChangeFailure {
+  currentPasswordIncorrect,
+  currentPasswordRequired,
+  tooManyAttempts,
+  sessionChanged,
+  invalidNewPassword,
+  reauthenticationRequired,
+  verificationUnavailable,
+  outcomeUnknown,
+}
+
+class PasswordChangeException implements Exception {
+  const PasswordChangeException(this.reason);
+  final PasswordChangeFailure reason;
+}
+
 class AuthService {
   AuthService({UserRepository? userRepository, SecureKvStore? storage})
       : _users = userRepository ?? UserRepository(),
@@ -166,24 +184,211 @@ class AuthService {
     );
   }
 
-  Future<void> changePassword(int userId, String newPassword) async {
+  Future<PasswordChangeResult> changePassword(
+    int userId,
+    String newPassword, {
+    required String currentPassword,
+    bool allowTemporaryOnboarding = false,
+  }) async {
+    if (newPassword.length < 8 || newPassword == currentPassword) {
+      throw const PasswordChangeException(
+          PasswordChangeFailure.invalidNewPassword);
+    }
+
     if (CloudConfig.enabled) {
-      await SupabaseService.client.auth.updateUser(
-        UserAttributes(password: newPassword),
-      );
-      // دالة آمنة بدل UPDATE مباشر (المنتسب لا يملك سياسة UPDATE).
-      await SupabaseService.client.rpc('clear_must_change_password');
-      await _users.clearMustChangePassword(userId);
-      final user = SupabaseService.user;
-      if (user != null) {
-        await CloudSyncEngine().sync();
-        final refreshed = await _loadCloudProfile(user.id);
-        PermissionService.currentUser =
-            refreshed?.isActive == true ? refreshed : null;
+      final account = PermissionService.currentUser;
+      final authId = SupabaseService.user?.id;
+      if (authId == null ||
+          account?.id != userId ||
+          account?.cloudUserId != authId ||
+          account?.isActive != true) {
+        throw const PasswordChangeException(
+            PasswordChangeFailure.sessionChanged);
       }
-      return;
+      final forcedWithExistingSession = allowTemporaryOnboarding &&
+          account?.mustChangePassword == true &&
+          currentPassword.isEmpty;
+      if (!forcedWithExistingSession) {
+        if (currentPassword.isEmpty) {
+          throw const PasswordChangeException(
+              PasswordChangeFailure.currentPasswordRequired);
+        }
+        await _verifyCloudPassword(authId, currentPassword);
+      }
+      if (SupabaseService.user?.id != authId ||
+          PermissionService.currentUser?.id != userId) {
+        throw const PasswordChangeException(
+            PasswordChangeFailure.sessionChanged);
+      }
+
+      try {
+        final response = await SupabaseService.client.auth.updateUser(
+          UserAttributes(
+              currentPassword: currentPassword.isEmpty ? null : currentPassword,
+              password: newPassword),
+        );
+        if (response.user?.id != authId) {
+          throw const PasswordChangeException(
+              PasswordChangeFailure.outcomeUnknown);
+        }
+      } on AuthException catch (error) {
+        final reason = switch (error.code) {
+          'current_password_mismatch' ||
+          'invalid_credentials' =>
+            PasswordChangeFailure.currentPasswordIncorrect,
+          'current_password_required' =>
+            PasswordChangeFailure.currentPasswordRequired,
+          'reauthentication_needed' ||
+          'reauthentication_not_valid' ||
+          'insufficient_aal' =>
+            PasswordChangeFailure.reauthenticationRequired,
+          'weak_password' ||
+          'same_password' ||
+          'validation_failed' =>
+            PasswordChangeFailure.invalidNewPassword,
+          'over_request_rate_limit' => PasswordChangeFailure.tooManyAttempts,
+          'session_not_found' ||
+          'user_not_found' =>
+            PasswordChangeFailure.sessionChanged,
+          _ => PasswordChangeFailure.outcomeUnknown,
+        };
+        throw PasswordChangeException(reason);
+      } on PasswordChangeException {
+        rethrow;
+      } catch (_) {
+        // The response may have been lost after the server applied the change.
+        throw const PasswordChangeException(
+            PasswordChangeFailure.outcomeUnknown);
+      }
+
+      // Auth already confirmed the new password. A later RPC/pull failure must
+      // not be reported as a rejected password change or prompt a blind retry.
+      try {
+        if (SupabaseService.user?.id != authId ||
+            PermissionService.currentUser?.id != userId) {
+          return PasswordChangeResult.changedNeedsRefresh;
+        }
+        var refreshed = await _loadCloudProfile(authId);
+        if (refreshed?.mustChangePassword == true) {
+          await SupabaseService.client.rpc('clear_must_change_password');
+          refreshed = await _loadCloudProfile(authId);
+        }
+        if (account?.mustChangePassword == true &&
+            refreshed?.role == AppRole.member &&
+            refreshed?.memberId == null) {
+          // A first sign-in may not yet have the member's ledger on this phone.
+          await CloudSyncEngine().sync();
+          refreshed = await _loadCloudProfile(authId);
+        }
+        if (SupabaseService.user?.id != authId ||
+            refreshed?.isActive != true ||
+            refreshed?.mustChangePassword != false) {
+          return PasswordChangeResult.changedNeedsRefresh;
+        }
+        PermissionService.currentUser = refreshed;
+        return PasswordChangeResult.changed;
+      } catch (_) {
+        return PasswordChangeResult.changedNeedsRefresh;
+      }
+    }
+
+    final session = await _storage.read(_sessionKey);
+    final user = await _users.getById(userId);
+    if (session != userId.toString() ||
+        user?.isActive != true ||
+        await isSessionExpired()) {
+      throw const PasswordChangeException(PasswordChangeFailure.sessionChanged);
+    }
+    final lockedUntil = DateTime.tryParse(user!.lockedUntil ?? '');
+    final now = DateTime.now();
+    if (lockedUntil != null && lockedUntil.isAfter(now)) {
+      throw const PasswordChangeException(
+          PasswordChangeFailure.tooManyAttempts);
+    }
+    final forcedWithExistingSession = allowTemporaryOnboarding &&
+        user.mustChangePassword &&
+        currentPassword.isEmpty;
+    if (!forcedWithExistingSession && currentPassword.isEmpty) {
+      throw const PasswordChangeException(
+          PasswordChangeFailure.currentPasswordRequired);
+    }
+    if (!forcedWithExistingSession &&
+        !await _users.verifyLocalPassword(user, currentPassword)) {
+      final attempts = (lockedUntil == null ? user.failedAttempts : 0) + 1;
+      await _users.recordFailedAttempt(userId, attempts,
+          lockedUntil: attempts >= 5
+              ? now.add(const Duration(minutes: 15)).toIso8601String()
+              : null);
+      throw PasswordChangeException(attempts >= 5
+          ? PasswordChangeFailure.tooManyAttempts
+          : PasswordChangeFailure.currentPasswordIncorrect);
+    }
+    if (await _storage.read(_sessionKey) != session) {
+      throw const PasswordChangeException(PasswordChangeFailure.sessionChanged);
     }
     await _users.updateLocalPassword(userId, newPassword);
+    try {
+      await _users.resetFailedAttempts(userId);
+      await currentUser();
+      return PasswordChangeResult.changed;
+    } catch (_) {
+      return PasswordChangeResult.changedNeedsRefresh;
+    }
+  }
+
+  Future<void> _verifyCloudPassword(
+      String authId, String currentPassword) async {
+    final original = SupabaseService.user;
+    if (original == null ||
+        original.id != authId ||
+        (original.email == null && original.phone == null)) {
+      throw const PasswordChangeException(PasswordChangeFailure.sessionChanged);
+    }
+
+    // GoTrue verifies currentPassword during update only if the project's
+    // server policy requires it. Authenticate again in a separate in-memory
+    // client and revoke only that ephemeral session before making any change.
+    final verifier = SupabaseClient(
+      CloudConfig.url,
+      CloudConfig.publishableKey,
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+    );
+    try {
+      AuthResponse grant;
+      try {
+        grant = await verifier.auth.signInWithPassword(
+          email: original.email,
+          phone: original.email == null ? original.phone : null,
+          password: currentPassword,
+        );
+      } on AuthException catch (error) {
+        final reason = switch (error.code) {
+          'invalid_credentials' =>
+            PasswordChangeFailure.currentPasswordIncorrect,
+          'over_request_rate_limit' => PasswordChangeFailure.tooManyAttempts,
+          _ => PasswordChangeFailure.verificationUnavailable,
+        };
+        throw PasswordChangeException(reason);
+      } catch (_) {
+        throw const PasswordChangeException(
+            PasswordChangeFailure.verificationUnavailable);
+      }
+
+      try {
+        if (verifier.auth.currentSession != null) {
+          await verifier.auth.signOut(scope: SignOutScope.local);
+        }
+      } catch (_) {
+        throw const PasswordChangeException(
+            PasswordChangeFailure.verificationUnavailable);
+      }
+      if (grant.user?.id != authId || grant.session == null) {
+        throw const PasswordChangeException(
+            PasswordChangeFailure.sessionChanged);
+      }
+    } finally {
+      await verifier.dispose();
+    }
   }
 
   Future<void> logout() async {

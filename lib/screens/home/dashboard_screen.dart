@@ -102,7 +102,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return const Scaffold(
           body: Center(child: Text('لا تملك صلاحية عرض لوحة التحكم.')));
     }
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Scaffold(
       appBar: AppBar(
         title: const Text('لوحة التحكم'),
@@ -118,54 +119,77 @@ class _DashboardScreenState extends State<DashboardScreen> {
         onRefresh: _refresh,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
           children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: scheme.primary,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Text(
-                'إدارة تحالف أساتذة موريتانيا',
-                style: TextStyle(
-                  color: scheme.onPrimary,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            if (canAdd || _canReadPayments) ...[
-              const SizedBox(height: 12),
-              AppSection(
-                title: 'عمليات الدفعات',
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+            Card(
+              color: scheme.surfaceContainerHighest,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
                   children: [
-                    if (canAdd)
-                      FilledButton.icon(
-                        onPressed: _register,
-                        icon: const Icon(Icons.add),
-                        label: const Text('تسجيل دفعة'),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: scheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                    if (_canReadPayments)
-                      OutlinedButton.icon(
-                        onPressed: () => _openPayments(findReceipt: true),
-                        icon: const Icon(Icons.receipt_long_outlined),
-                        label: const Text('البحث عن وصل دفع'),
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Icon(Icons.account_balance_outlined,
+                            color: scheme.onPrimaryContainer),
                       ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text('تحالف أساتذة موريتانيا',
+                          style: theme.textTheme.titleMedium),
+                    ),
                   ],
                 ),
               ),
-            ],
+            ),
+            if (canAdd || _canReadPayments)
+              AppSection(
+                title: 'إجراءات سريعة',
+                child: LayoutBuilder(
+                  builder: (context, limits) {
+                    final wide = limits.maxWidth >= 390 &&
+                        MediaQuery.textScalerOf(context).scale(12) <= 15;
+                    final width =
+                        wide ? (limits.maxWidth - 8) / 2 : limits.maxWidth;
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (canAdd)
+                          SizedBox(
+                            width: width,
+                            child: FilledButton.icon(
+                              onPressed: _register,
+                              icon: const Icon(Icons.add),
+                              label: const Text('تسجيل دفعة'),
+                            ),
+                          ),
+                        if (_canReadPayments)
+                          SizedBox(
+                            width: width,
+                            child: OutlinedButton.icon(
+                              onPressed: () => _openPayments(findReceipt: true),
+                              icon: const Icon(Icons.search),
+                              label: const Text('البحث عن وصل'),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
             if (_canReadPayments)
               AppSection(
                 title: 'أحدث الدفعات',
-                subtitle: 'بحسب السجل المحلي المتاح',
+                subtitle: 'من السجل المتاح على هذا الجهاز',
                 trailing: TextButton(
                   onPressed: _openPayments,
-                  child: const Text('عرض الدفعات'),
+                  child: const Text('عرض الكل'),
                 ),
                 child: FutureBuilder<List<SubscriptionPayment>>(
                   future: _recent,

@@ -579,6 +579,15 @@ class ExportService {
     required String title,
     required List<ReportGroupedListSection> groups,
   }) async {
+    final bytes = await buildPdfGroupedList(title: title, groups: groups);
+    final file = await _writeTempFile(fileName, bytes);
+    await Share.shareXFiles([XFile(file.path)], text: title);
+  }
+
+  Future<Uint8List> buildPdfGroupedList({
+    required String title,
+    required List<ReportGroupedListSection> groups,
+  }) async {
     final doc = pw.Document();
     final regular = await _tryLoadFont('assets/fonts/arabic_regular.ttf');
     final bold = await _tryLoadFont('assets/fonts/arabic_bold.ttf');
@@ -591,8 +600,8 @@ class ExportService {
       1: const pw.FixedColumnWidth(74),
       2: const pw.FixedColumnWidth(58),
       3: const pw.FixedColumnWidth(68),
-      4: const pw.FlexColumnWidth(5.0),
-      5: const pw.FixedColumnWidth(26),
+      4: const pw.FixedColumnWidth(26),
+      5: const pw.FlexColumnWidth(5.0),
     };
 
     doc.addPage(
@@ -616,7 +625,7 @@ class ExportService {
         footer: (context) => _buildFooter(context: context, organization: organization, regular: regular),
         build: (context) {
           final widgets = <pw.Widget>[];
-          final headers = ['ملاحظات', 'الهاتف', 'رقم البطاقة', 'الدليل المالي', 'الاسم', '#'];
+          final headers = ['ملاحظات', 'الهاتف', 'رقم البطاقة', 'الدليل المالي', '#', 'الاسم'];
 
           for (final group in groups) {
             final tableRows = <List<String>>[];
@@ -627,8 +636,8 @@ class ExportService {
                 _cleanCellText(r['phone']),
                 _cleanCellText(r['cardNo']),
                 _cleanCellText(r['guide']),
-                _cleanCellText(r['name']),
                 '${i + 1}',
+                _cleanCellText(r['name']),
               ]);
             }
 
@@ -687,6 +696,10 @@ class ExportService {
                 color: primaryColor,
               ),
               headerDecoration: const pw.BoxDecoration(color: tableHeaderColor),
+              // TableHelper lays out by physical left-to-right index.
+              headerAlignments: {5: pw.Alignment.centerRight},
+              headerDirection: pw.TextDirection.rtl,
+              tableDirection: pw.TextDirection.rtl,
               headerAlignment: pw.Alignment.center,
               headerHeight: 22,
               cellHeight: 20,
@@ -697,8 +710,8 @@ class ExportService {
                 1: pw.Alignment.center,
                 2: pw.Alignment.center,
                 3: pw.Alignment.center,
-                4: pw.Alignment.centerRight,
-                5: pw.Alignment.center,
+                4: pw.Alignment.center,
+                5: pw.Alignment.centerRight,
               },
               rowDecoration: const pw.BoxDecoration(color: PdfColors.white),
               oddRowDecoration: const pw.BoxDecoration(color: alternateRowColor),
@@ -723,9 +736,7 @@ class ExportService {
       ),
     );
 
-    final bytes = await doc.save();
-    final file = await _writeTempFile(fileName, bytes);
-    await Share.shareXFiles([XFile(file.path)], text: title);
+    return doc.save();
   }
 
   // ============================================================
@@ -804,7 +815,36 @@ class ExportService {
     required List<String> headers,
     required List<List<String>> rows,
     List<String>? totalsRow,
+    int rightmostColumn = 0,
   }) async {
+    final bytes = await buildPdfTable(
+      title: title, headers: headers, rows: rows, totalsRow: totalsRow,
+      rightmostColumn: rightmostColumn,
+    );
+    final file = await _writeTempFile(fileName, bytes);
+    await Share.shareXFiles([XFile(file.path)], text: title);
+  }
+
+  Future<Uint8List> buildPdfTable({
+    required String title,
+    required List<String> headers,
+    required List<List<String>> rows,
+    List<String>? totalsRow,
+    int rightmostColumn = 0,
+  }) async {
+    if (rightmostColumn < 0 || rightmostColumn >= headers.length) {
+      throw ArgumentError.value(rightmostColumn, 'rightmostColumn');
+    }
+    // The pdf package's Table slots are physically left-to-right even
+    // inside a right-to-left MultiPage. Reorder whole columns, not text.
+    final indices = [
+      rightmostColumn,
+      for (var i = 0; i < headers.length; i++)
+        if (i != rightmostColumn) i,
+    ].reversed.toList(growable: false);
+    List<String> physical(List<String> cells) => [
+      for (final index in indices) index < cells.length ? cells[index] : '',
+    ];
     final doc = pw.Document();
     final regular = await _tryLoadFont('assets/fonts/arabic_regular.ttf');
     final bold = await _tryLoadFont('assets/fonts/arabic_bold.ttf');
@@ -835,8 +875,21 @@ class ExportService {
           widgets.add(
             pw.TableHelper.fromTextArray(
               border: pw.TableBorder.all(color: borderColor, width: 0.5),
-              headers: headers,
-              data: rows,
+              headers: physical(headers),
+              data: [
+                for (final row in rows) physical(row),
+                if (totalsRow != null) physical(totalsRow),
+              ],
+              headerAlignments: {headers.length - 1: pw.Alignment.centerRight},
+              cellAlignments: {headers.length - 1: pw.Alignment.centerRight},
+              headerDirection: pw.TextDirection.rtl,
+              tableDirection: pw.TextDirection.rtl,
+              textStyleBuilder: (column, cell, row) => totalsRow != null && row == rows.length + 1
+                  ? pw.TextStyle(font: bold ?? regular, fontSize: 8.5, fontWeight: pw.FontWeight.bold)
+                  : null,
+              cellDecoration: (column, cell, row) => totalsRow != null && row == rows.length + 1
+                  ? const pw.BoxDecoration(color: PdfColor.fromInt(0xFFECEFF1))
+                  : const pw.BoxDecoration(),
               headerStyle: pw.TextStyle(
                 font: bold ?? regular,
                 fontSize: 8.5,
@@ -854,35 +907,13 @@ class ExportService {
             ),
           );
 
-          if (totalsRow != null) {
-            widgets.add(
-              pw.Container(
-                margin: const pw.EdgeInsets.only(top: 4),
-                padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 5),
-                decoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFFECEFF1)),
-                child: pw.Row(
-                  children: totalsRow.map((cell) => pw.Expanded(
-                    child: pw.Text(
-                      cell,
-                      textDirection: pw.TextDirection.rtl,
-                      textAlign: pw.TextAlign.center,
-                      style: pw.TextStyle(font: bold ?? regular, fontSize: 8.5, fontWeight: pw.FontWeight.bold),
-                    ),
-                  )).toList(),
-                ),
-              ),
-            );
-          }
-
           widgets.add(_buildSignatures(organization: organization, regular: regular, bold: bold));
           return widgets;
         },
       ),
     );
 
-    final bytes = await doc.save();
-    final file = await _writeTempFile(fileName, bytes);
-    await Share.shareXFiles([XFile(file.path)], text: title);
+    return doc.save();
   }
 
   // ============================================================

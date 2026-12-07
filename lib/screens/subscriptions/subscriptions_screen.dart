@@ -387,26 +387,68 @@ class PaymentOperationTile extends StatelessWidget {
         : p.memberId != null
             ? 'منتسب #${p.memberId}'
             : 'غير محدد الاسم';
-    final detail = [
-      p.paymentDate ?? 'تاريخ غير مسجل',
-      PaymentMethod.labelOf(p.paymentMethod),
-      PaymentReceipt.amount(p.totalAmount),
-      if (p.financialGuide?.trim().isNotEmpty == true)
-        'الدليل: ${p.financialGuide}',
-      if (p.paymentReference?.trim().isNotEmpty == true)
-        'المرجع: ${p.paymentReference}',
-    ];
-    return Card(
-      child: ListTile(
-        title: Text(name),
-        subtitle: Text(detail.join(' • ')),
-        onTap: id == null ? null : () => openPaymentReceipt(context, id),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            PaymentReceiptButton(paymentId: id),
-            if (menu != null) menu!,
-          ],
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final amount = PaymentReceipt.amount(p.totalAmount);
+    final date = p.paymentDate;
+    final guide = p.financialGuide?.trim();
+    final reference = p.paymentReference?.trim();
+    final labelStyle =
+        theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Card(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: id == null ? null : () => openPaymentReceipt(context, id),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 10, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(name,
+                          textAlign: TextAlign.right,
+                          style: theme.textTheme.titleMedium),
+                      const SizedBox(height: 3),
+                      Text(amount,
+                          textAlign: TextAlign.right,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.primary,
+                            fontWeight: FontWeight.w800,
+                          )),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 2,
+                        children: [
+                          Text(PaymentMethod.labelOf(p.paymentMethod),
+                              style: labelStyle),
+                          if (date != null)
+                            Text(date,
+                                textDirection: TextDirection.ltr,
+                                style: labelStyle)
+                          else
+                            Text('تاريخ غير مسجل', style: labelStyle),
+                        ],
+                      ),
+                      if (guide != null && guide.isNotEmpty)
+                        Text('الدليل: \u2066$guide\u2069', style: labelStyle),
+                      if (reference != null && reference.isNotEmpty)
+                        Text('المرجع: $reference',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: labelStyle),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                PaymentReceiptButton(paymentId: id),
+                if (menu != null) menu!,
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -680,7 +722,9 @@ class _PaymentEntryScreenState extends State<PaymentEntryScreen> {
                   ),
                 for (final member in _suggestions)
                   ListTile(
-                    title: Text(member.name),
+                    title: Text(member.name,
+                        textDirection: TextDirection.rtl,
+                        textAlign: TextAlign.right),
                     subtitle: Text([
                       if (member.guide?.isNotEmpty == true)
                         'الدليل: ${member.guide}',

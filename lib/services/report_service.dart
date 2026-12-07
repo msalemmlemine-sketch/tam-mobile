@@ -44,6 +44,7 @@ typedef PaymentReportRow = ({
   String districtName,
   String institutionName,
   DateTime effectiveDate,
+  DateTime? recordedDate,
 });
 
 typedef _LedgerInputs = ({
@@ -299,6 +300,7 @@ class ReportService {
     for (final entry in raw) {
       final payment = SubscriptionPayment.fromMap(entry);
       final date = paymentReportDate(payment);
+      final recordedDate = DateTime.tryParse(payment.paymentDate ?? '');
       if (date.isBefore(start) || date.isAfter(end)) continue;
       rows.add((
         payment: payment,
@@ -309,13 +311,16 @@ class ReportService {
         districtName: entry['district_name'] as String? ?? '—',
         institutionName: entry['institution_name'] as String? ?? '—',
         effectiveDate: date,
+        recordedDate: recordedDate == null ? null : calendarDay(recordedDate),
       ));
     }
     rows.sort((a, b) {
-      final byDate = b.effectiveDate.compareTo(a.effectiveDate);
+      // The journal is chronological across the screen, CSV and PDF.
+      // Missing dates use the existing period-end fallback.
+      final byDate = a.effectiveDate.compareTo(b.effectiveDate);
       return byDate != 0
           ? byDate
-          : (b.payment.id ?? 0).compareTo(a.payment.id ?? 0);
+          : (a.payment.id ?? 0).compareTo(b.payment.id ?? 0);
     });
     return rows;
   }

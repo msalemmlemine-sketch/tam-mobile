@@ -128,4 +128,40 @@ void main() {
       expect(await db.query('subscription_dues'), hasLength(1));
     },
   );
+  test(
+      'payments journal uses oldest effective date, then ID, with period-end fallback',
+      () async {
+    final db = await AppDatabase.instance.database;
+    Future<int> add(String ref, {String? date, int? month, int year = 2026}) =>
+        db.insert('subscription_payments', {
+          'member_id': member.id,
+          'payment_year': year,
+          'payment_month': month,
+          'payment_date': date,
+          'payment_reference': ref,
+          'subscription_amount': 25,
+          'total_amount': 25,
+          'created_at': stamp,
+        });
+    await add('LAST', month: 3);
+    await add('FIRST', date: '2026-01-02');
+    await add('SAME-DATE-1', date: '2026-02-02');
+    await add('OTHER-YEAR', date: '2026-01-05', year: 2025);
+    await add('SAME-DATE-2', date: '2026-02-02');
+    await add('YEAR-ONLY');
+    final rows = await ReportService().paymentsReport(
+      from: DateTime(2026),
+      through: DateTime(2026, 12, 31),
+    );
+    expect(rows.map((r) => r.payment.paymentReference), [
+      'FIRST',
+      'OTHER-YEAR',
+      'SAME-DATE-1',
+      'SAME-DATE-2',
+      'LAST',
+      'YEAR-ONLY',
+    ]);
+    expect(rows[4].effectiveDate, DateTime(2026, 3, 31));
+    expect(rows[5].effectiveDate, DateTime(2026, 12, 31));
+  });
 }

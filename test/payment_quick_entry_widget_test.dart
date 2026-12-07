@@ -167,4 +167,38 @@ void main() {
     expect(find.textContaining('REF-001'), findsOneWidget);
     expect(find.byTooltip('وصل دفع PDF'), findsOneWidget);
   });
+  testWidgets('Arabic payer stays on the right on a narrow large-text phone',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 760));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const payer = 'اسم منتسب طويل لاختبار التفاف الاسم';
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          textScaler: const TextScaler.linear(2),
+        ),
+        child: child!,
+      ),
+      home: const Scaffold(
+        body: PaymentOperationTile(
+          payment: SubscriptionPayment(
+            id: 42,
+            memberName: payer,
+            paymentYear: 2026,
+            paymentDate: '2026-12-07',
+            totalAmount: 500,
+            paymentReference: 'REF-TEST-123',
+            createdAt: '2026-12-07',
+          ),
+          menu: Icon(Icons.more_vert),
+        ),
+      ),
+    ));
+    final name = find.text(payer);
+    final receipt = find.byTooltip('وصل دفع PDF');
+    expect(tester.widget<Text>(name).textAlign, TextAlign.right);
+    expect(tester.getTopLeft(name).dx,
+        greaterThan(tester.getTopRight(receipt).dx));
+    expect(tester.takeException(), isNull);
+  });
 }

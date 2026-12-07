@@ -143,10 +143,16 @@ class _RootShellState extends State<RootShell> {
     if (role == AppRole.member) {
       return const [
         _Destination(
-          'وضعيتي المالية',
+          'وضعيتي',
           Icons.account_circle_outlined,
           Icons.account_circle,
           MemberSelfStatusScreen(),
+        ),
+        _Destination(
+          'حسابي',
+          Icons.manage_accounts_outlined,
+          Icons.manage_accounts,
+          MoreScreen(),
         ),
       ];
     }
@@ -164,7 +170,7 @@ class _RootShellState extends State<RootShell> {
         MembersListScreen(),
       ),
       _Destination(
-        'الاشتراكات',
+        'الدفعات',
         Icons.receipt_long_outlined,
         Icons.receipt_long,
         SubscriptionsScreen(refreshVersion: _paymentsRefresh),
@@ -194,6 +200,8 @@ class _RootShellState extends State<RootShell> {
   Widget build(BuildContext context) {
     final destinations = _destinations;
     if (_index >= destinations.length) _index = 0;
+    final narrow = MediaQuery.sizeOf(context).width < 350;
+    final largeLabels = MediaQuery.textScalerOf(context).scale(12) > 15;
     return Scaffold(
       body: IndexedStack(
         index: _index,
@@ -203,6 +211,9 @@ class _RootShellState extends State<RootShell> {
           ? null
           : NavigationBar(
               selectedIndex: _index,
+              labelBehavior: narrow || largeLabels
+                  ? NavigationDestinationLabelBehavior.alwaysHide
+                  : NavigationDestinationLabelBehavior.alwaysShow,
               onDestinationSelected: (i) {
                 if (i == _index) return;
                 setState(() {
@@ -218,6 +229,7 @@ class _RootShellState extends State<RootShell> {
                     icon: Icon(d.icon),
                     selectedIcon: Icon(d.selectedIcon),
                     label: d.label,
+                    tooltip: d.label,
                   ),
               ],
             ),

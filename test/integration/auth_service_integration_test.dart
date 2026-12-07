@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tam_mobile/services/auth_service.dart';
+import 'package:tam_mobile/repositories/user_repository.dart';
 import 'package:tam_mobile/services/secure_kv_store.dart';
 
 import 'test_helper.dart';
@@ -44,7 +45,11 @@ void main() {
       'تغيير كلمة المرور يسمح بتسجيل دخول ناجح كامل لاحقًا بلا إجبار على التغيير',
       () async {
     final first = await auth.login('admin', 'admin123');
-    await auth.changePassword(first.user!.id, 'كلمة_جديدة_قوية');
+    expect(
+      await auth.changePassword(first.user!.id, 'كلمة_جديدة_قوية',
+          currentPassword: 'admin123'),
+      PasswordChangeResult.changed,
+    );
 
     final second = await auth.login('admin', 'كلمة_جديدة_قوية');
     expect(second.result, LoginResult.success);
@@ -94,6 +99,55 @@ void main() {
     await reopened.logout();
     expect(await reopened.hasActiveSession(), isFalse);
     expect(await storage.read('tam_remember_device'), isNull);
+  });
+
+  test('wrong current password cannot change the account', () async {
+    final first = await auth.login('admin', 'admin123');
+    await expectLater(
+      auth.changePassword(first.user!.id, 'NewFixtureSecret-29',
+          currentPassword: 'wrong-old-password'),
+      throwsA(isA<PasswordChangeException>().having(
+        (error) => error.reason,
+        'reason',
+        PasswordChangeFailure.currentPasswordIncorrect,
+      )),
+    );
+    expect((await auth.login('admin', 'admin123')).result,
+        LoginResult.mustChangePassword);
+  });
+
+  test('signed-in user cannot change another local account', () async {
+    await auth.login('admin', 'admin123');
+    final other = (await UserRepository().getByUsername('finance'))!;
+    await expectLater(
+      auth.changePassword(other.id, 'NewFixtureSecret-29',
+          currentPassword: 'admin123'),
+      throwsA(isA<PasswordChangeException>().having(
+        (error) => error.reason,
+        'reason',
+        PasswordChangeFailure.sessionChanged,
+      )),
+    );
+  });
+
+  test('forced onboarding works once without repeating the temporary password',
+      () async {
+    final first = await auth.login('admin', 'admin123');
+    final account = first.user!;
+    expect(
+      await auth.changePassword(account.id, 'NewFixtureSecret-29',
+          currentPassword: '', allowTemporaryOnboarding: true),
+      PasswordChangeResult.changed,
+    );
+    await expectLater(
+      auth.changePassword(account.id, 'DifferentFixtureSecret-30',
+          currentPassword: '', allowTemporaryOnboarding: true),
+      throwsA(isA<PasswordChangeException>().having(
+        (error) => error.reason,
+        'reason',
+        PasswordChangeFailure.currentPasswordRequired,
+      )),
+    );
   });
 
   test('remembering does not skip a required password change', () async {

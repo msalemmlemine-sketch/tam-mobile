@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../members/member_name.dart';
 
 import '../../models/app_role.dart';
 import '../../models/district.dart';
@@ -50,29 +51,29 @@ class _OverdueReportScreenState extends State<OverdueReportScreen> {
   }
 
   List<List<String>> _table(List<MemberDebtRow> rows) => [
-    for (final r in rows)
-      [
-        r.member.name,
-        r.districtName,
-        r.institutionName,
-        r.totalDue.toStringAsFixed(0),
-        r.totalPaid.toStringAsFixed(0),
-        r.remaining.toStringAsFixed(0),
-        '${r.received}',
-        '${r.unallocated}',
-      ],
-  ];
+        for (final r in rows)
+          [
+            r.member.name,
+            r.districtName,
+            r.institutionName,
+            r.totalDue.toStringAsFixed(0),
+            r.totalPaid.toStringAsFixed(0),
+            r.remaining.toStringAsFixed(0),
+            '${r.received}',
+            '${r.unallocated}',
+          ],
+      ];
 
   List<String> _totals(List<MemberDebtRow> rows) => [
-    'الإجمالي',
-    '',
-    '',
-    rows.fold<double>(0, (t, r) => t + r.totalDue).toStringAsFixed(0),
-    rows.fold<double>(0, (t, r) => t + r.totalPaid).toStringAsFixed(0),
-    rows.fold<double>(0, (t, r) => t + r.remaining).toStringAsFixed(0),
-    '${rows.fold<int>(0, (t, r) => t + r.received)}',
-    '${rows.fold<int>(0, (t, r) => t + r.unallocated)}',
-  ];
+        'الإجمالي',
+        '',
+        '',
+        rows.fold<double>(0, (t, r) => t + r.totalDue).toStringAsFixed(0),
+        rows.fold<double>(0, (t, r) => t + r.totalPaid).toStringAsFixed(0),
+        rows.fold<double>(0, (t, r) => t + r.remaining).toStringAsFixed(0),
+        '${rows.fold<int>(0, (t, r) => t + r.received)}',
+        '${rows.fold<int>(0, (t, r) => t + r.unallocated)}',
+      ];
 
   Future<void> _export(List<MemberDebtRow> rows, {required bool pdf}) async {
     if (!PermissionService.can(Permission.exportLists)) return;
@@ -105,9 +106,8 @@ class _OverdueReportScreenState extends State<OverdueReportScreen> {
     final selected = await showDatePicker(
       context: context,
       initialDate: _asOf,
-      firstDate: now.isBefore(DateTime(2026))
-          ? DateTime(now.year)
-          : DateTime(2026),
+      firstDate:
+          now.isBefore(DateTime(2026)) ? DateTime(now.year) : DateTime(2026),
       lastDate: now,
     );
     if (selected == null || !mounted) return;
@@ -211,8 +211,8 @@ class _OverdueReportScreenState extends State<OverdueReportScreen> {
                         itemCount: rows.length,
                         itemBuilder: (_, index) {
                           final r = rows[index];
-                          return ListTile(
-                            title: Text(r.member.name),
+                          return MemberNameTile(
+                            name: r.member.name,
                             subtitle: Text(
                               '${r.districtName} — ${r.institutionName}',
                             ),

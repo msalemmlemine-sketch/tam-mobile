@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../members/member_name.dart';
 
 import '../../models/district.dart';
 import '../../models/institution.dart';
@@ -262,8 +263,8 @@ class _MembersReportScreenState extends State<MembersReportScreen> {
                   itemBuilder: (context, index) {
                     final r = rows[index];
 
-                    return ListTile(
-                      title: Text(r.member.name),
+                    return MemberNameTile(
+                      name: r.member.name,
                       subtitle: Text(
                         '${r.districtName} — '
                         '${r.institutionName}',

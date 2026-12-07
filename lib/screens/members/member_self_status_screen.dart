@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../widgets/payment_receipt_button.dart';
+import 'member_name.dart';
 
 import '../../models/institution.dart';
 import '../../models/member.dart';
@@ -129,7 +130,9 @@ class _MemberSelfStatusScreenState extends State<MemberSelfStatusScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                Text(m.name, style: Theme.of(context).textTheme.headlineSmall),
+                MemberName(m.name,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                    maxLines: 2),
                 const SizedBox(height: 4),
                 Text(
                   data.institution?.name ?? '—',
