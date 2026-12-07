@@ -89,6 +89,12 @@ jobs:
               ''.join(label+'='+property_value(os.environ[env])+'\n' for label,env in properties)+'storeFile=upload-keystore.jks\n'
           )
           PY
+          key_cert="$(keytool -list -v -keystore android/app/upload-keystore.jks -alias "$KEY_ALIAS" -storepass:env KEYSTORE_PASSWORD | awk '/SHA256:/ && !found {print tolower($2);found=1}' | tr -d ':')"
+          if [ "$key_cert" != "$EXPECTED_CERT" ]; then
+            echo "::error::The configured signing certificate does not match the installed-production release build-134. No package was produced."
+            exit 1
+          fi
+          echo "The configured signing certificate matches build-134."
           python3 tools/inject_signing_config.py
           flutter build apk --release --no-pub \
             "--dart-define=SUPABASE_URL=$SUPABASE_URL" \
@@ -106,10 +112,19 @@ jobs:
           apksigner="$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)"
           "$aapt" dump badging "$apk" | grep -F "package: name='$EXPECTED_PACKAGE' versionCode='6' versionName='1.4.1'"
           actual="$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
-          test "$actual" = "$EXPECTED_CERT"
-          jarsigner -verify "$aab" | grep -F 'jar verified.'
+          if [ "$actual" != "$EXPECTED_CERT" ]; then
+            echo "::error::The APK signature does not match the configured production certificate. No package was uploaded."
+            exit 1
+          fi
+          if ! jarsigner -verify "$aab" | grep -F 'jar verified.'; then
+            echo "::error::The AAB's archive signature did not verify."
+            exit 1
+          fi
           aab_cert="$(keytool -printcert -jarfile "$aab" | awk '/SHA256:/ && !found {print tolower($2);found=1}' | tr -d ':')"
-          test "$aab_cert" = "$EXPECTED_CERT"
+          if [ "$aab_cert" != "$EXPECTED_CERT" ]; then
+            echo "::error::The AAB signature does not match the configured production certificate."
+            exit 1
+          fi
           printf '%s\n' 'APK and AAB signed. Certificate matches build-134.'
       - name: Encrypt output for private delivery
         run: |
