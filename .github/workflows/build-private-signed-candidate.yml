@@ -1,0 +1,134 @@
+name: TAM signed 1.4.1 candidate (encrypted, no release)
+on:
+  push:
+    branches: [dot/tam-signed-candidate]
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LC_ALL: C
+      EXPECTED_PACKAGE: com.tam.mobile.tam_mobile
+      EXPECTED_CERT: 7bc986f5f8121e36ea0ebfb6a7cce46ce48235ee2bd734984f8389946c44a552
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Prepare official Android project without publishing
+        run: |
+          flutter create --platforms=android --org com.tam.mobile --project-name tam_mobile --no-pub .
+          if [ -f test/widget_test.dart ] && ! git ls-files --error-unmatch test/widget_test.dart >/dev/null 2>&1; then rm test/widget_test.dart; fi
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          ns = 'http://schemas.android.com/apk/res/android'
+          ET.register_namespace('android', ns)
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          tree = ET.parse(manifest)
+          root = tree.getroot()
+          attr = f'{{{ns}}}name'
+          if not any(x.get(attr) == 'android.permission.INTERNET' for x in root.findall('uses-permission')):
+              root.insert(0,ET.Element('uses-permission', {attr:'android.permission.INTERNET'}))
+          application = root.find('application')
+          assert application is not None
+          application.set(f'{{{ns}}}label', 'تام موبايل')
+          tree.write(manifest, encoding='utf-8', xml_declaration=True)
+          PY
+          python3 tools/configure_notifications_android.py
+          echo 'android.suppressUnsupportedCompileSdk=36' >> android/gradle.properties
+          flutter pub get
+          dart run flutter_launcher_icons
+      - run: flutter test --no-pub
+      - name: Build and sign APK and AAB with the existing signing identity
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'rm -f android/key.properties android/app/upload-keystore.jks' EXIT
+          python3 - <<'PY'
+          import os, json, base64, pathlib, urllib.parse
+          required = ('KEYSTORE_BASE64', 'KEYSTORE_PASSWORD', 'KEY_ALIAS', 'KEY_PASSWORD', 'SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY')
+          absent = [name for name in required if not os.environ[name].strip()]
+          if absent:
+              raise SystemExit('Required repository secrets are unavailable: ' + ', '.join(absent))
+          url = urllib.parse.urlparse(os.environ['SUPABASE_URL'].strip())
+          if url.scheme!='https' or not url.hostname or url.username or url.password:
+              raise SystemExit('The Supabase URL must use HTTPS without credentials.')
+          value = os.environ['SUPABASE_PUBLISHABLE_KEY'].strip()
+          role = None
+          if value.count('.') == 2:
+              try:
+                  field = value.split('.')[1]
+                  role = json.loads(base64.urlsafe_b64decode(field + '=' * (-len(field) % 4))).get('role')
+              except (ValueError, TypeError):
+                  pass
+          if not (value.startswith('sb_publishable_') or role == 'anon'):
+              raise SystemExit('Use only a Supabase publishable or anon client key.')
+          key = base64.b64decode(''.join(os.environ['KEYSTORE_BASE64'].split()),validate=True)
+          pathlib.Path('android/app/upload-keystore.jks').write_bytes(key)
+          def property_value(s):
+              return s.replace(chr(92),chr(92)*2).replace(chr(10),chr(92)+'n').replace(chr(13),chr(92)+'r')
+          properties=[('storePassword','KEYSTORE_PASSWORD'),('keyPassword','KEY_PASSWORD'),('keyAlias','KEY_ALIAS')]
+          pathlib.Path('android/key.properties').write_text(
+              ''.join(label+'='+property_value(os.environ[env])+'\n' for label,env in properties)+'storeFile=upload-keystore.jks\n'
+          )
+          PY
+          python3 tools/inject_signing_config.py
+          flutter build apk --release --no-pub \
+            "--dart-define=SUPABASE_URL=$SUPABASE_URL" \
+            "--dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY"
+          flutter build appbundle --release --no-pub \
+            "--dart-define=SUPABASE_URL=$SUPABASE_URL" \
+            "--dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY"
+      - name: Match package, upgraded version, and certificate to the previous official APK
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          aab=build/app/outputs/bundle/release/app-release.aab
+          sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          aapt="$(find "$sdk/build-tools" -name aapt -type f | sort -V | tail -1)"
+          apksigner="$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          "$aapt" dump badging "$apk" | grep -F "package: name='$EXPECTED_PACKAGE' versionCode='6' versionName='1.4.1'"
+          actual="$("$apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          test "$actual" = "$EXPECTED_CERT"
+          jarsigner -verify "$aab" | grep -F 'jar verified.'
+          aab_cert="$(keytool -printcert -jarfile "$aab" | awk '/SHA256:/ && !found {print tolower($2);found=1}' | tr -d ':')"
+          test "$aab_cert" = "$EXPECTED_CERT"
+          printf '%s\n' 'APK and AAB signed. Certificate matches build-134.'
+      - name: Encrypt output for private delivery
+        run: |
+          set -euo pipefail
+          mkdir -p private-output
+          recipient=.github/tam-build/receipt-recipient.crt
+          openssl cms -encrypt -binary -aes-256-gcm -in build/app/outputs/flutter-apk/app-release.apk -outform DER -out private-output/TAM-1.4.1.apk.cms "$recipient"
+          openssl cms -encrypt -binary -aes-256-gcm -in build/app/outputs/bundle/release/app-release.aab -outform DER -out private-output/TAM-1.4.1.aab.cms "$recipient"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tam-1.4.1-apk-encrypted
+          path: private-output/TAM-1.4.1.apk.cms
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tam-1.4.1-aab-encrypted
+          path: private-output/TAM-1.4.1.aab.cms
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
