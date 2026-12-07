@@ -25,6 +25,8 @@ class RootShell extends StatefulWidget {
 
 class _RootShellState extends State<RootShell> {
   int _index = 0;
+  int _dashboardRefresh = 0;
+  int _paymentsRefresh = 0;
   Timer? _syncTimer;
   bool _refreshingSession = false;
 
@@ -36,7 +38,7 @@ class _RootShellState extends State<RootShell> {
     // لأي نقطة أخرى مستقبلية كـ"سحب للتحديث"). لا يفعل شيئًا إن لم
     // يكن Supabase مهيَّأ في هذا البناء (انظر CloudConfig.enabled).
     CloudRealtimeSync.instance.start();
-    CloudSyncEngine().pushPending();
+    unawaited(_initialPaymentSync());
     _syncTimer = Timer.periodic(
       const Duration(minutes: 2),
       (_) => _refreshSession(),
@@ -62,7 +64,7 @@ class _RootShellState extends State<RootShell> {
         );
         return;
       }
-      await CloudSyncEngine().pushPending();
+      await _syncPaymentViews();
     } catch (_) {
       // The app does not authorize cached privileged use if verification fails.
       if (mounted) {
@@ -73,6 +75,24 @@ class _RootShellState extends State<RootShell> {
       }
     } finally {
       _refreshingSession = false;
+    }
+  }
+
+  Future<void> _initialPaymentSync() async {
+    try {
+      await _syncPaymentViews();
+    } catch (_) {
+      // The existing sync-status screen exposes cloud failures.
+    }
+  }
+
+  Future<void> _syncPaymentViews() async {
+    final result = await CloudSyncEngine().pushPending();
+    if (mounted && (result.pulled > 0 || result.pushed > 0)) {
+      setState(() {
+        _dashboardRefresh++;
+        _paymentsRefresh++;
+      });
     }
   }
 
@@ -95,14 +115,14 @@ class _RootShellState extends State<RootShell> {
   List<_Destination> get _destinations {
     final role = PermissionService.role;
     if (role == AppRole.financeSecretary) {
-      return const [
+      return [
         _Destination(
           'الدفعات',
           Icons.receipt_long_outlined,
           Icons.receipt_long,
-          SubscriptionsScreen(),
+          SubscriptionsScreen(refreshVersion: _paymentsRefresh),
         ),
-        _Destination(
+        const _Destination(
           'المزيد',
           Icons.menu_rounded,
           Icons.menu_rounded,
@@ -130,14 +150,14 @@ class _RootShellState extends State<RootShell> {
         ),
       ];
     }
-    return const [
+    return [
       _Destination(
         'الرئيسية',
         Icons.dashboard_outlined,
         Icons.dashboard,
-        DashboardScreen(),
+        DashboardScreen(refreshVersion: _dashboardRefresh),
       ),
-      _Destination(
+      const _Destination(
         'المنتسبون',
         Icons.people_alt_outlined,
         Icons.people_alt,
@@ -147,15 +167,15 @@ class _RootShellState extends State<RootShell> {
         'الاشتراكات',
         Icons.receipt_long_outlined,
         Icons.receipt_long,
-        SubscriptionsScreen(),
+        SubscriptionsScreen(refreshVersion: _paymentsRefresh),
       ),
-      _Destination(
+      const _Destination(
         'الصندوق',
         Icons.account_balance_wallet_outlined,
         Icons.account_balance_wallet,
         FundScreen(),
       ),
-      _Destination(
+      const _Destination(
         'المزيد',
         Icons.menu_rounded,
         Icons.menu_rounded,
@@ -183,7 +203,15 @@ class _RootShellState extends State<RootShell> {
           ? null
           : NavigationBar(
               selectedIndex: _index,
-              onDestinationSelected: (i) => setState(() => _index = i),
+              onDestinationSelected: (i) {
+                if (i == _index) return;
+                setState(() {
+                  _index = i;
+                  final screen = destinations[i].screen;
+                  if (screen is DashboardScreen) _dashboardRefresh++;
+                  if (screen is SubscriptionsScreen) _paymentsRefresh++;
+                });
+              },
               destinations: [
                 for (final d in destinations)
                   NavigationDestination(

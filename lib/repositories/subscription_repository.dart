@@ -216,6 +216,57 @@ class SubscriptionRepository {
     return rows.map(SubscriptionPayment.fromMap).toList();
   }
 
+  Future<List<SubscriptionPayment>> recentPayments({int limit = 5}) =>
+      searchPayments(query: '', limit: limit);
+
+  /// The staff-facing search stays on device and never shows voided payments.
+  Future<List<SubscriptionPayment>> searchPayments({
+    required String query,
+    int? year,
+    int limit = 100,
+  }) async {
+    PermissionService.require(Permission.viewReports);
+    final db = await _db;
+    final filters = <String>['p.voided_at IS NULL'];
+    final args = <Object?>[];
+    if (year != null) {
+      filters.add('p.payment_year = ?');
+      args.add(year);
+    }
+    final text = query.trim();
+    if (text.isNotEmpty) {
+      // Escape literal LIKE wildcards; use one bound parameter per field.
+      final escaped = text
+          .replaceAll('!', '!!')
+          .replaceAll('%', '!%')
+          .replaceAll('_', '!_');
+      final fields = [
+        'p.member_name',
+        'm.name',
+        'p.financial_guide',
+        'm.guide',
+        'p.card_no',
+        'm.card_no',
+        'p.payment_reference'
+      ];
+      filters.add('(' +
+          fields
+              .map((field) => "COALESCE($field, '') LIKE ? ESCAPE '!'")
+              .join(' OR ') +
+          ')');
+      args.addAll(List.filled(fields.length, '%$escaped%'));
+    }
+    args.add(limit.clamp(1, 200).toInt());
+    final rows = await db.rawQuery('''
+      SELECT p.* FROM subscription_payments p
+      LEFT JOIN members m ON m.id = p.member_id
+      WHERE ${filters.join(' AND ')}
+      ORDER BY COALESCE(NULLIF(p.payment_date,''),substr(p.created_at,1,10)) DESC, p.id DESC
+      LIMIT ?
+    ''', args);
+    return rows.map(SubscriptionPayment.fromMap).toList(growable: false);
+  }
+
   Future<double> totalSubscriptionPaidByMember(int memberId,
       {int? year}) async {
     final db = await _db;

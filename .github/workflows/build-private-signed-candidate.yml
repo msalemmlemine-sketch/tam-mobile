@@ -1,7 +1,7 @@
-name: TAM signed 1.4.1 candidate (encrypted, no release)
+name: TAM union administration — signed Android APK
 on:
   push:
-    branches: [dot/tam-signed-candidate]
+    branches: [dot/tam-signed-union-apk]
 permissions:
   contents: read
 
@@ -49,7 +49,7 @@ jobs:
           flutter pub get
           dart run flutter_launcher_icons
       - run: flutter test --no-pub
-      - name: Build and sign APK and AAB with the existing signing identity
+      - name: Build and sign APK with the existing signing identity
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -99,14 +99,10 @@ jobs:
           flutter build apk --release --no-pub \
             "--dart-define=SUPABASE_URL=$SUPABASE_URL" \
             "--dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY"
-          flutter build appbundle --release --no-pub \
-            "--dart-define=SUPABASE_URL=$SUPABASE_URL" \
-            "--dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY"
       - name: Match package, upgraded version, and certificate to the previous official APK
         run: |
           set -euo pipefail
           apk=build/app/outputs/flutter-apk/app-release.apk
-          aab=build/app/outputs/bundle/release/app-release.aab
           sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           aapt="$(find "$sdk/build-tools" -name aapt -type f | sort -V | tail -1)"
           apksigner="$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)"
@@ -116,34 +112,17 @@ jobs:
             echo "::error::The APK signature does not match the configured production certificate. No package was uploaded."
             exit 1
           fi
-          if ! jarsigner -verify "$aab" | grep -F 'jar verified.'; then
-            echo "::error::The AAB's archive signature did not verify."
-            exit 1
-          fi
-          aab_cert="$(keytool -printcert -jarfile "$aab" | awk '/SHA256:/ && !found {print tolower($2);found=1}' | tr -d ':')"
-          if [ "$aab_cert" != "$EXPECTED_CERT" ]; then
-            echo "::error::The AAB signature does not match the configured production certificate."
-            exit 1
-          fi
-          printf '%s\n' 'APK and AAB signed. Certificate matches build-134.'
+          printf '%s\n' 'The APK signature matches build-134.'
       - name: Encrypt output for private delivery
         run: |
           set -euo pipefail
           mkdir -p private-output
           recipient=.github/tam-build/receipt-recipient.crt
           openssl cms -encrypt -binary -aes-256-gcm -in build/app/outputs/flutter-apk/app-release.apk -outform DER -out private-output/TAM-1.4.1.apk.cms "$recipient"
-          openssl cms -encrypt -binary -aes-256-gcm -in build/app/outputs/bundle/release/app-release.aab -outform DER -out private-output/TAM-1.4.1.aab.cms "$recipient"
       - uses: actions/upload-artifact@v4
         with:
-          name: tam-1.4.1-apk-encrypted
+          name: tam-union-1.4.1-apk-encrypted
           path: private-output/TAM-1.4.1.apk.cms
-          retention-days: 3
-          compression-level: 0
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tam-1.4.1-aab-encrypted
-          path: private-output/TAM-1.4.1.aab.cms
           retention-days: 3
           compression-level: 0
           if-no-files-found: error
