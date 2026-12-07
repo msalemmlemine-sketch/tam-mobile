@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../repositories/user_repository.dart';
 import '../../services/auth_service.dart';
+import '../../services/cloud_config.dart';
 import '../auth_gate.dart';
 import 'change_password_screen.dart';
 
@@ -169,7 +170,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 18),
-                  Text('الحسابات والبيانات المشتركة محفوظة عبر Supabase',
+                  Text(
+                      CloudConfig.enabled
+                          ? 'الحسابات والبيانات المشتركة محفوظة عبر Supabase'
+                          : 'نسخة محلية تجريبية · لا تستخدم كلمة مرور حساب الإنتاج',
                       style: Theme.of(context).textTheme.bodySmall),
                 ],
               ),

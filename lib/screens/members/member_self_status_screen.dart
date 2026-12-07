@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/payment_receipt_button.dart';
 
 import '../../models/institution.dart';
 import '../../models/member.dart';
@@ -209,9 +210,12 @@ class _MemberSelfStatusScreenState extends State<MemberSelfStatusScreen> {
                           '${p.paymentMonth != null ? ' — شهر ${p.paymentMonth}' : ''}'
                           '${p.paymentDate != null ? ' — ${p.paymentDate}' : ''}',
                         ),
-                        trailing: p.directToExecutive
-                            ? const Chip(label: Text('مباشر للتنفيذي'))
-                            : null,
+                        trailing:
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                          if (p.directToExecutive)
+                            const Chip(label: Text('مباشر للتنفيذي')),
+                          PaymentReceiptButton(paymentId: p.id),
+                        ]),
                       ),
                     ),
                   ),
@@ -224,25 +228,25 @@ class _MemberSelfStatusScreenState extends State<MemberSelfStatusScreen> {
   }
 
   Widget _row(String label, String value, {Color? valueColor}) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(label, style: const TextStyle(color: Colors.grey)),
-        Text(
-          value,
-          style: TextStyle(fontWeight: FontWeight.w600, color: valueColor),
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(label, style: const TextStyle(color: Colors.grey)),
+            Text(
+              value,
+              style: TextStyle(fontWeight: FontWeight.w600, color: valueColor),
+            ),
+          ],
         ),
-      ],
-    ),
-  );
+      );
 
   String _statusLabel(String status) => switch (status) {
-    'active' => 'نشط',
-    'inactive' => 'غير نشط',
-    'suspended' => 'موقوف',
-    _ => status,
-  };
+        'active' => 'نشط',
+        'inactive' => 'غير نشط',
+        'suspended' => 'موقوف',
+        _ => status,
+      };
 }
 
 class _SelfData {

@@ -1,7 +1,7 @@
 name: TAM Android preview (offline only)
 on:
   push:
-    branches: [dot/tam-audit-fixes]
+    branches: [dot/tam-payment-receipts]
 
 permissions:
   contents: read
@@ -40,7 +40,7 @@ jobs:
           assert len(gradles) == 1, gradles
           gradle = gradles[0]
           source = gradle.read_text()
-          patched, n = re.subn(r'(applicationId\s*(?:=\s*)?)[\x22\x27][^\x22\x27]+[\x22\x27]', r'\g<1>"com.tam.mobile.auditpreview"', source)
+          patched, n = re.subn(r'(applicationId\s*(?:=\s*)?)[\x22\x27][^\x22\x27]+[\x22\x27]', r'\g<1>"com.tam.mobile.receiptpreview"', source)
           assert n == 1, n
           gradle.write_text(patched)
           manifest = app / 'src/main/AndroidManifest.xml'
@@ -48,7 +48,7 @@ jobs:
           tree = ET.parse(manifest)
           application = tree.getroot().find('application')
           assert application is not None
-          application.set('{http://schemas.android.com/apk/res/android}label', 'تام موبايل - تجريبي')
+          application.set('{http://schemas.android.com/apk/res/android}label', 'تام موبايل - تجربة الوصل')
           tree.write(manifest, encoding='utf-8', xml_declaration=True)
           PY
       - run: flutter pub get
@@ -65,13 +65,13 @@ jobs:
           tool="$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name aapt -type f | sort -V | tail -1)"
           test -n "$tool"
           "$tool" dump badging "$apk" > apk-metadata.txt
-          grep -F "package: name='com.tam.mobile.auditpreview'" apk-metadata.txt
+          grep -F "package: name='com.tam.mobile.receiptpreview'" apk-metadata.txt
           mkdir -p preview
-          cp "$apk" preview/tam-mobile-offline-preview.apk
-          (cd preview && sha256sum tam-mobile-offline-preview.apk > SHA256SUMS)
+          cp "$apk" preview/tam-mobile-receipt-preview.apk
+          (cd preview && sha256sum tam-mobile-receipt-preview.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: tam-mobile-offline-preview
+          name: tam-mobile-receipt-preview
           path: preview/
           if-no-files-found: error
           retention-days: 14

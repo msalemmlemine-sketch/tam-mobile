@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/payment_receipt_button.dart';
 
 import '../../models/app_role.dart';
 import '../../models/member.dart';
@@ -26,6 +27,21 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   }
 
   void _reload() => _future = _subRepo.paymentsForYear(_year);
+  void _afterNewPayment(int id) {
+    setState(_reload);
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(
+      content: const Text('حُفظت الدفعة. يمكنك سحب وصلها الآن.'),
+      action: SnackBarAction(
+        label: 'عرض الوصل',
+        onPressed: () {
+          if (mounted) openPaymentReceipt(context, id);
+        },
+      ),
+    ));
+  }
+
   void _changeYear(int delta) => setState(() {
         _year += delta;
         _reload();
@@ -61,10 +77,10 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       floatingActionButton: canAdd
           ? FloatingActionButton.extended(
               onPressed: () async {
-                final saved = await Navigator.of(context).push<bool>(
+                final saved = await Navigator.of(context).push<int>(
                     MaterialPageRoute(
                         builder: (_) => const _PaymentFormScreen()));
-                if (saved == true) setState(_reload);
+                if (saved != null && mounted) _afterNewPayment(saved);
               },
               icon: const Icon(Icons.add),
               label: const Text('إضافة دفعة'))
@@ -106,17 +122,20 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                             title: Text(p.memberName ?? 'منتسب #${p.memberId}'),
                             subtitle: Text(
                                 '${p.paymentDate ?? ''} • ${PaymentMethod.labelOf(p.paymentMethod)} • ${p.totalAmount.toStringAsFixed(0)} أوقية${p.paymentReference?.isNotEmpty == true ? ' • ${p.paymentReference}' : ''}'),
-                            trailing: (canEdit || canDelete)
-                                ? PopupMenuButton<String>(
+                            trailing:
+                                Row(mainAxisSize: MainAxisSize.min, children: [
+                              PaymentReceiptButton(paymentId: p.id),
+                              if (canEdit || canDelete)
+                                PopupMenuButton<String>(
                                     onSelected: (v) async {
                                       if (v == 'edit') {
                                         final saved =
                                             await Navigator.of(context)
-                                                .push<bool>(MaterialPageRoute(
+                                                .push<int>(MaterialPageRoute(
                                                     builder: (_) =>
                                                         _PaymentFormScreen(
                                                             payment: p)));
-                                        if (saved == true && mounted)
+                                        if (saved != null && mounted)
                                           setState(_reload);
                                       } else if (v == 'delete' && canDelete) {
                                         var note = '';
@@ -180,8 +199,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                                             const PopupMenuItem(
                                                 value: 'delete',
                                                 child: Text('إلغاء موثّق')),
-                                        ])
-                                : null,
+                                        ]),
+                            ]),
                           ));
                         })),
           ]);
@@ -286,11 +305,14 @@ class _PaymentFormScreenState extends State<_PaymentFormScreen> {
         notes: _notesCtrl.text.trim(),
         createdAt: widget.payment?.createdAt ?? now,
       );
-      if (_editing)
+      final int savedId;
+      if (_editing) {
         await _subRepo.updatePayment(p);
-      else
-        await _subRepo.recordPayment(p);
-      if (mounted) Navigator.pop(context, true);
+        savedId = p.id!;
+      } else {
+        savedId = await _subRepo.recordPayment(p);
+      }
+      if (mounted) Navigator.pop(context, savedId);
     } catch (_) {
       if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(

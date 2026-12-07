@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/payment_receipt_button.dart';
 
 import '../../models/institution.dart';
 import '../../models/member.dart';
@@ -190,13 +191,15 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                           '${p.paymentMonth != null ? ' — شهر ${p.paymentMonth}' : ''}'
                           '${p.paymentDate != null ? ' — ${p.paymentDate}' : ''}',
                         ),
-                        trailing: p.directToExecutive
-                            ? const Chip(label: Text('مباشر للتنفيذي'))
-                            : null,
+                        trailing:
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                          if (p.directToExecutive)
+                            const Chip(label: Text('مباشر للتنفيذي')),
+                          PaymentReceiptButton(paymentId: p.id),
+                        ]),
                       ),
                     ),
                   ),
-
                 if (PermissionService.can(Permission.freezeMembers) ||
                     PermissionService.can(Permission.deleteMembers)) ...[
                   const SizedBox(height: 12),
@@ -310,9 +313,8 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                                     ),
                                     FilledButton(
                                       style: FilledButton.styleFrom(
-                                        backgroundColor: Theme.of(ctx)
-                                            .colorScheme
-                                            .error,
+                                        backgroundColor:
+                                            Theme.of(ctx).colorScheme.error,
                                       ),
                                       onPressed: () => Navigator.pop(ctx, true),
                                       child: const Text('حذف نهائي'),
@@ -411,25 +413,25 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
   }
 
   Widget _row(String label, String value, {Color? valueColor}) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(label, style: const TextStyle(color: Colors.grey)),
-        Text(
-          value,
-          style: TextStyle(fontWeight: FontWeight.w600, color: valueColor),
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(label, style: const TextStyle(color: Colors.grey)),
+            Text(
+              value,
+              style: TextStyle(fontWeight: FontWeight.w600, color: valueColor),
+            ),
+          ],
         ),
-      ],
-    ),
-  );
+      );
 
   String _statusLabel(String status) => switch (status) {
-    'active' => 'نشط',
-    'inactive' => 'غير نشط',
-    'suspended' => 'موقوف',
-    _ => status,
-  };
+        'active' => 'نشط',
+        'inactive' => 'غير نشط',
+        'suspended' => 'موقوف',
+        _ => status,
+      };
 }
 
 class _DetailData {

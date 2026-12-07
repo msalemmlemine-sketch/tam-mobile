@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:csv/csv.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -10,6 +11,9 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 
 import '../core/database/app_database.dart';
+import '../models/payment_method.dart';
+import 'cloud_config.dart';
+import 'payment_receipt_service.dart';
 
 class ExportService {
   // ============================================================
@@ -727,6 +731,72 @@ class ExportService {
   // ============================================================
   // 3. تقرير جدول منفرد (لحل خطأ OverdueReportScreen)
   // ============================================================
+
+  Future<Uint8List> paymentReceiptPdf(PaymentReceipt receipt) async {
+    final payment = receipt.payment;
+    final regular = await _tryLoadFont('assets/fonts/arabic_regular.ttf');
+    if (regular == null) throw StateError('لم يُحمّل الخط العربي.');
+    final bold = await _tryLoadFont('assets/fonts/arabic_bold.ttf') ?? regular;
+    final orgName = await _getSetting('org_name') ?? 'تحالف أساتذة موريتانيا';
+    final logo = await _loadLogo();
+    final doc = pw.Document();
+    pw.Widget line(String label, String value, {bool ltr = false}) => pw.Container(
+          padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 8),
+          decoration: const pw.BoxDecoration(
+            border: pw.Border(bottom: pw.BorderSide(color: borderColor, width: .45)),
+          ),
+          child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+            pw.Expanded(flex: 2, child: pw.Text(label, style: pw.TextStyle(font: bold, fontSize: 10))),
+            pw.Expanded(flex: 3, child: pw.Text(value,
+              textDirection: ltr ? pw.TextDirection.ltr : pw.TextDirection.rtl,
+              textAlign: pw.TextAlign.right, style: pw.TextStyle(font: regular, fontSize: 10))),
+          ]),
+        );
+    final date = payment.paymentDate;
+    final paymentDate = date != null && date.trim().isNotEmpty ? date : 'غير مسجل';
+    final methodRef = payment.paymentReference?.trim() ?? '';
+    doc.addPage(pw.MultiPage(
+      pageFormat: PdfPageFormat.a5,
+      margin: const pw.EdgeInsets.all(24),
+      textDirection: pw.TextDirection.rtl,
+      theme: pw.ThemeData.withFont(base: regular, bold: bold),
+      build: (_) => [
+        pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
+          if (logo != null) pw.Image(logo, width: 42, height: 42),
+          pw.Expanded(child: pw.Text(orgName,
+            textAlign: pw.TextAlign.center,
+            style: pw.TextStyle(font: bold, fontSize: 12, color: primaryColor))),
+        ]),
+        pw.SizedBox(height: 9),
+        pw.Center(child: pw.Text('وصل دفع', style: pw.TextStyle(font: bold, fontSize: 22, color: primaryColor))),
+        if (!CloudConfig.enabled) pw.Center(child: pw.Text('نسخة محلية · لا تتصل بقاعدة الإنتاج',
+          style: pw.TextStyle(font: regular, fontSize: 9))),
+        pw.SizedBox(height: 8),
+        line('رقم الوصل', receipt.receiptNumber, ltr: true),
+        line('المنتسب', receipt.memberName),
+        line('تاريخ الدفعة', paymentDate, ltr: date != null && date.trim().isNotEmpty),
+        line('سنة الاستحقاق', payment.paymentYear.toString(), ltr: true),
+        line('طريقة الدفع', PaymentMethod.labelOf(payment.paymentMethod)),
+        if (methodRef.isNotEmpty) line('مرجع العملية', methodRef),
+        line('قيمة الاشتراك', PaymentReceipt.amount(payment.subscriptionAmount)),
+        if (payment.cardFee != 0) line('رسم البطاقة', PaymentReceipt.amount(payment.cardFee)),
+        line('إجمالي هذه الدفعة', PaymentReceipt.amount(payment.totalAmount)),
+        pw.SizedBox(height: 12),
+        pw.Container(
+          width: double.infinity,
+          padding: const pw.EdgeInsets.all(10),
+          decoration: const pw.BoxDecoration(color: tableHeaderColor),
+          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+            pw.Text(receipt.debtMessage, style: pw.TextStyle(font: bold, fontSize: 12, color: primaryColor)),
+            pw.SizedBox(height: 3),
+            pw.Text('الرصيد حتى تاريخ إصدار الوصل (${receipt.dateLabel}). قد يختلف عن الرصيد يوم الدفع.',
+              style: pw.TextStyle(font: regular, fontSize: 8.5)),
+          ]),
+        ),
+      ],
+    ));
+    return doc.save();
+  }
 
   Future<void> exportPdfTable({
     required String fileName,

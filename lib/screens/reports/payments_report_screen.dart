@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/app_role.dart';
 import '../../models/payment_method.dart';
 import '../../services/export_service.dart';
+import '../../widgets/payment_receipt_button.dart';
 import '../../services/permission_service.dart';
 import '../../services/report_service.dart';
 import '../../services/subscription_ledger.dart';
@@ -270,8 +271,12 @@ class _PaymentsReportScreenState extends State<PaymentsReportScreen> {
                                   '${PaymentMethod.labelOf(p.paymentMethod)}'
                                   '${p.paymentReference?.isNotEmpty == true ? ' • ${p.paymentReference}' : ''}',
                                 ),
-                                trailing: Text(
-                                  '${ledgerUnits(p.totalAmount)} أوقية',
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text('${ledgerUnits(p.totalAmount)} أوقية'),
+                                    PaymentReceiptButton(paymentId: p.id),
+                                  ],
                                 ),
                               );
                             },
