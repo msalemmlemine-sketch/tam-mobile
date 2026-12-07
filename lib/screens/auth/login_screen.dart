@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../repositories/user_repository.dart';
 import '../../services/auth_service.dart';
@@ -7,19 +8,22 @@ import '../auth_gate.dart';
 import 'change_password_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.auth});
+
+  final AuthService? auth;
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _auth = AuthService();
+  late final _auth = widget.auth ?? AuthService();
   final _usernameCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _loading = false;
   bool _obscure = true;
   bool _rememberDevice = false;
+  bool _savePassword = false;
   String? _error;
 
   Future<void> _submit() async {
@@ -49,10 +53,12 @@ class _LoginScreenState extends State<LoginScreen> {
     });
     switch (outcome.result) {
       case LoginResult.success:
+        TextInput.finishAutofillContext(shouldSave: _savePassword);
         Navigator.of(context).pushReplacement(
             MaterialPageRoute(builder: (_) => const AuthGate()));
         break;
       case LoginResult.mustChangePassword:
+        TextInput.finishAutofillContext(shouldSave: false);
         Navigator.of(context).pushReplacement(MaterialPageRoute(
             builder: (_) => ChangePasswordScreen(userId: outcome.user!.id)));
         break;
@@ -112,76 +118,103 @@ class _LoginScreenState extends State<LoginScreen> {
                       padding: const EdgeInsets.all(20),
                       child: Form(
                         key: _formKey,
-                        child: Column(
-                          children: [
-                            TextFormField(
-                              controller: _usernameCtrl,
-                              textDirection: TextDirection.ltr,
-                              decoration: const InputDecoration(
-                                  labelText: 'اسم المستخدم أو الدليل المالي',
-                                  prefixIcon: Icon(Icons.person_outline)),
-                              validator: (v) => v == null || v.trim().isEmpty
-                                  ? 'أدخل اسم المستخدم'
-                                  : null,
-                            ),
-                            const SizedBox(height: 14),
-                            TextFormField(
-                              controller: _passwordCtrl,
-                              obscureText: _obscure,
-                              textDirection: TextDirection.ltr,
-                              decoration: InputDecoration(
-                                  labelText: 'كلمة المرور',
-                                  prefixIcon: const Icon(Icons.lock_outline),
-                                  suffixIcon: IconButton(
-                                      onPressed: () =>
-                                          setState(() => _obscure = !_obscure),
-                                      icon: Icon(_obscure
-                                          ? Icons.visibility_outlined
-                                          : Icons.visibility_off_outlined))),
-                              validator: (v) => v == null || v.isEmpty
-                                  ? 'أدخل كلمة المرور'
-                                  : null,
-                              onFieldSubmitted: (_) => _submit(),
-                            ),
-                            CheckboxListTile(
-                              value: _rememberDevice,
-                              contentPadding: EdgeInsets.zero,
-                              controlAffinity: ListTileControlAffinity.leading,
-                              title: const Text('أبقني مسجّلًا على هذا الجهاز'),
-                              subtitle: const Text(
-                                  'فعّل الخيار على جهازك الشخصي فقط.'),
-                              onChanged: _loading
-                                  ? null
-                                  : (value) => setState(
-                                        () => _rememberDevice = value ?? false,
-                                      ),
-                            ),
-                            if (_error != null) ...[
+                        child: AutofillGroup(
+                          onDisposeAction: AutofillContextAction.cancel,
+                          child: Column(
+                            children: [
+                              TextFormField(
+                                controller: _usernameCtrl,
+                                autofillHints: const [AutofillHints.username],
+                                textDirection: TextDirection.ltr,
+                                decoration: const InputDecoration(
+                                    labelText: 'اسم المستخدم أو الدليل المالي',
+                                    prefixIcon: Icon(Icons.person_outline)),
+                                validator: (v) => v == null || v.trim().isEmpty
+                                    ? 'أدخل اسم المستخدم'
+                                    : null,
+                              ),
                               const SizedBox(height: 14),
-                              Container(
-                                  width: double.infinity,
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                      color: scheme.errorContainer,
-                                      borderRadius: BorderRadius.circular(14)),
-                                  child: Text(_error!,
-                                      style: TextStyle(
-                                          color: scheme.onErrorContainer))),
+                              TextFormField(
+                                controller: _passwordCtrl,
+                                autofillHints: const [AutofillHints.password],
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                obscureText: _obscure,
+                                textDirection: TextDirection.ltr,
+                                decoration: InputDecoration(
+                                    labelText: 'كلمة المرور',
+                                    prefixIcon: const Icon(Icons.lock_outline),
+                                    suffixIcon: IconButton(
+                                        onPressed: () => setState(
+                                            () => _obscure = !_obscure),
+                                        icon: Icon(_obscure
+                                            ? Icons.visibility_outlined
+                                            : Icons.visibility_off_outlined))),
+                                validator: (v) => v == null || v.isEmpty
+                                    ? 'أدخل كلمة المرور'
+                                    : null,
+                                onFieldSubmitted: (_) => _submit(),
+                              ),
+                              CheckboxListTile(
+                                value: _rememberDevice,
+                                contentPadding: EdgeInsets.zero,
+                                controlAffinity:
+                                    ListTileControlAffinity.leading,
+                                title:
+                                    const Text('أبقني مسجّلًا على هذا الجهاز'),
+                                subtitle: const Text(
+                                    'فعّل الخيار على جهازك الشخصي فقط.'),
+                                onChanged: _loading
+                                    ? null
+                                    : (value) => setState(
+                                          () =>
+                                              _rememberDevice = value ?? false,
+                                        ),
+                              ),
+                              CheckboxListTile(
+                                value: _savePassword,
+                                contentPadding: EdgeInsets.zero,
+                                controlAffinity:
+                                    ListTileControlAffinity.leading,
+                                title: const Text(
+                                    'حفظ كلمة المرور في مدير أندرويد'),
+                                subtitle: const Text(
+                                    'يطلب أندرويد موافقتك عند نجاح الدخول.'),
+                                onChanged: _loading
+                                    ? null
+                                    : (value) => setState(() {
+                                          _savePassword = value ?? false;
+                                        }),
+                              ),
+                              if (_error != null) ...[
+                                const SizedBox(height: 14),
+                                Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                        color: scheme.errorContainer,
+                                        borderRadius:
+                                            BorderRadius.circular(14)),
+                                    child: Text(_error!,
+                                        style: TextStyle(
+                                            color: scheme.onErrorContainer))),
+                              ],
+                              const SizedBox(height: 20),
+                              FilledButton.icon(
+                                onPressed: _loading ? null : _submit,
+                                icon: _loading
+                                    ? const SizedBox(
+                                        width: 20,
+                                        height: 20,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2))
+                                    : const Icon(Icons.login_rounded),
+                                label: Text(_loading
+                                    ? 'جارٍ التحقق...'
+                                    : 'تسجيل الدخول'),
+                              ),
                             ],
-                            const SizedBox(height: 20),
-                            FilledButton.icon(
-                              onPressed: _loading ? null : _submit,
-                              icon: _loading
-                                  ? const SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                          strokeWidth: 2))
-                                  : const Icon(Icons.login_rounded),
-                              label: Text(
-                                  _loading ? 'جارٍ التحقق...' : 'تسجيل الدخول'),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
