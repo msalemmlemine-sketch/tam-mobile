@@ -18,7 +18,22 @@ jobs:
   # ==============================================================
   build-unsigned-verify:
     runs-on: macos-latest
+    outputs:
+      signing_ready: ${{ steps.signing_status.outputs.ready }}
     steps:
+      - name: التحقق من توفر إعدادات التوقيع
+        id: signing_status
+        shell: bash
+        env:
+          CERT_PRESENT: ${{ secrets.IOS_DISTRIBUTION_CERT_BASE64 != '' }}
+          PROFILE_PRESENT: ${{ secrets.IOS_PROVISION_PROFILE_BASE64 != '' }}
+        run: |
+          if [[ "$CERT_PRESENT" == true && "$PROFILE_PRESENT" == true ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: سحب الكود
         uses: actions/checkout@v4
 
@@ -70,7 +85,7 @@ jobs:
     runs-on: macos-latest
     permissions:
       contents: write
-    if: ${{ secrets.IOS_DISTRIBUTION_CERT_BASE64 != '' && secrets.IOS_PROVISION_PROFILE_BASE64 != '' }}
+    if: ${{ needs.build-unsigned-verify.outputs.signing_ready == 'true' }}
     steps:
       - name: سحب الكود
         uses: actions/checkout@v4
