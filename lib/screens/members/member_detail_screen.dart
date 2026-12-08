@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../widgets/payment_receipt_button.dart';
 import 'member_name.dart';
 
@@ -13,6 +14,7 @@ import '../../repositories/subscription_repository.dart';
 import '../../services/report_service.dart';
 import '../../services/subscription_ledger.dart';
 import 'member_form_screen.dart';
+import 'membership_date_editor.dart';
 
 class MemberDetailScreen extends StatefulWidget {
   final int memberId;
@@ -102,9 +104,11 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
             return ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                MemberName(m.name,
-                    style: Theme.of(context).textTheme.headlineSmall,
-                    maxLines: 2),
+                MemberName(
+                  m.name,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                  maxLines: 2,
+                ),
                 const SizedBox(height: 4),
                 Text(
                   data.institution?.name ?? '—',
@@ -121,6 +125,23 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                         _row('رقم البطاقة', m.cardNo ?? '—'),
                         _row('الهاتف', m.phone ?? '—'),
                         _row('الحالة', _statusLabel(m.membershipStatus)),
+                        _row('تاريخ الانتساب الفعلي', m.joinedOn ?? 'غير محدد'),
+                        if (PermissionService.can(
+                          Permission.editMembershipDate,
+                        ))
+                          TextButton.icon(
+                            icon: const Icon(Icons.edit_calendar_outlined),
+                            label: const Text('تعديل تاريخ الانتساب'),
+                            onPressed: () async {
+                              if (await editMembershipDate(context, m) &&
+                                  mounted) {
+                                setState(() {
+                                  _changed = true;
+                                  _future = _load();
+                                });
+                              }
+                            },
+                          ),
                         if (m.isArchived)
                           _row(
                             'الأرشفة',
@@ -194,12 +215,14 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                           '${p.paymentMonth != null ? ' — شهر ${p.paymentMonth}' : ''}'
                           '${p.paymentDate != null ? ' — ${p.paymentDate}' : ''}',
                         ),
-                        trailing:
-                            Row(mainAxisSize: MainAxisSize.min, children: [
-                          if (p.directToExecutive)
-                            const Chip(label: Text('مباشر للتنفيذي')),
-                          PaymentReceiptButton(paymentId: p.id),
-                        ]),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (p.directToExecutive)
+                              const Chip(label: Text('مباشر للتنفيذي')),
+                            PaymentReceiptButton(paymentId: p.id),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -316,8 +339,9 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                                     ),
                                     FilledButton(
                                       style: FilledButton.styleFrom(
-                                        backgroundColor:
-                                            Theme.of(ctx).colorScheme.error,
+                                        backgroundColor: Theme.of(ctx)
+                                            .colorScheme
+                                            .error,
                                       ),
                                       onPressed: () => Navigator.pop(ctx, true),
                                       child: const Text('حذف نهائي'),
@@ -416,25 +440,25 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
   }
 
   Widget _row(String label, String value, {Color? valueColor}) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(label, style: const TextStyle(color: Colors.grey)),
-            Text(
-              value,
-              style: TextStyle(fontWeight: FontWeight.w600, color: valueColor),
-            ),
-          ],
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: const TextStyle(color: Colors.grey)),
+        Text(
+          value,
+          style: TextStyle(fontWeight: FontWeight.w600, color: valueColor),
         ),
-      );
+      ],
+    ),
+  );
 
   String _statusLabel(String status) => switch (status) {
-        'active' => 'نشط',
-        'inactive' => 'غير نشط',
-        'suspended' => 'موقوف',
-        _ => status,
-      };
+    'active' => 'نشط',
+    'inactive' => 'غير نشط',
+    'suspended' => 'موقوف',
+    _ => status,
+  };
 }
 
 class _DetailData {

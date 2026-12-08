@@ -156,6 +156,44 @@ class MemberRepository {
     });
   }
 
+  /// A date-only correction does not require editing institutional details
+  /// or provisioning an account. Persist the corrected row and outbox atomically.
+  Future<void> updateJoinedOn(int id, DateTime date) async {
+    PermissionService.require(Permission.editMembershipDate);
+    final day = DateTime(date.year, date.month, date.day);
+    final now = DateTime.now();
+    if (day.isBefore(DateTime(1990)) ||
+        day.isAfter(DateTime(now.year, now.month, now.day))) {
+      throw ArgumentError('تاريخ الانتساب غير صالح');
+    }
+    final db = await _db;
+    await db.transaction((txn) async {
+      final count = await txn.update(
+        'members',
+        {
+          'joined_on': day.toIso8601String().substring(0, 10),
+          'updated_at': now.toUtc().toIso8601String(),
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      if (count != 1) throw StateError('المنتسب غير موجود');
+      await const SyncOutbox().enqueueUpsert(
+        db: txn,
+        table: 'members',
+        localRowId: id,
+        row: {
+          ...(await txn.query(
+            'members',
+            where: 'id = ?',
+            whereArgs: [id],
+          )).single,
+          '_joined_on_only': true,
+        },
+      );
+    });
+  }
+
   /// حذف ناعم (Soft Delete) — لا نحذف سجل المنتسب فعليًا لأن له
   /// عمليات مالية مرتبطة، بل نؤرشفه فقط، تماشيًا مع اشتراط عدم
   /// الحذف المباشر للسجلات ذات الصلة المالية.

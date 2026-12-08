@@ -35,6 +35,7 @@ extension AppRoleX on AppRole {
 
 enum Permission {
   manageMembers,
+  editMembershipDate,
   freezeMembers,
   deleteMembers,
   viewReports,
@@ -56,6 +57,7 @@ class RolePermissions {
     return switch (role) {
       AppRole.organizationSecretary => const {
         Permission.manageMembers,
+        Permission.editMembershipDate,
         Permission.freezeMembers,
         Permission.deleteMembers,
         Permission.viewReports,
@@ -84,6 +86,7 @@ class RolePermissions {
         // المؤسسات، لكن لا يضيف أو يحذف مؤسسات (ذاك محصور بأمين
         // التنظيم/المدير عبر Permission.manageInstitutions).
         Permission.editInstitutionStats,
+        Permission.editMembershipDate,
       }.contains(permission),
       AppRole.administrator => true,
       AppRole.member => false,

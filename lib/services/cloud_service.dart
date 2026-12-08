@@ -22,8 +22,13 @@ class CloudService {
 
   Future<String?> _localSyncUuid(String table, int localId) async {
     final db = await AppDatabase.instance.database;
-    final rows = await db.query(table,
-        columns: ['sync_uuid'], where: 'id=?', whereArgs: [localId], limit: 1);
+    final rows = await db.query(
+      table,
+      columns: ['sync_uuid'],
+      where: 'id=?',
+      whereArgs: [localId],
+      limit: 1,
+    );
     return rows.isEmpty ? null : rows.first['sync_uuid'] as String?;
   }
 
@@ -37,27 +42,52 @@ class CloudService {
     return id?.toString();
   }
 
-  Future<void> upsertRow(
-      {required String table,
-      required int legacyId,
-      required Map<String, Object?> row}) async {
+  Future<void> upsertRow({
+    required String table,
+    required int legacyId,
+    required Map<String, Object?> row,
+  }) async {
     if (!enabled) throw StateError('Supabase غير مهيأ.');
     final payload = Map<String, Object?>.from(row)..remove('id');
-    if (table == 'members' && payload['joined_on'] == null) payload.remove('joined_on');
+    if (table == 'members' && payload['joined_on'] == null)
+      payload.remove('joined_on');
     if (payload['sync_uuid'] == null)
       payload['sync_uuid'] = await _localSyncUuid(table, legacyId);
     if (payload['sync_uuid'] == null)
       throw StateError('السجل $table#$legacyId بلا sync_uuid.');
 
+    if (table == 'members' && payload.remove('_joined_on_only') == true) {
+      final result = await _client
+          .from('members')
+          .update({'joined_on': payload['joined_on']})
+          .eq('sync_uuid', payload['sync_uuid']!)
+          .select('id,joined_on')
+          .maybeSingle();
+      if (result == null || result['joined_on'] != payload['joined_on']) {
+        throw StateError(
+          'لم يؤكد الخادم حفظ تاريخ الانتساب. تحقق من الصلاحيات.',
+        );
+      }
+      return;
+    }
+    if (table == 'members') {
+      payload['is_archived'] =
+          payload['is_archived'] == 1 || payload['is_archived'] == true;
+    }
+
     if (table == 'subscription_payments') {
-      payload['direct_to_executive'] = payload['direct_to_executive'] == true ||
+      payload['direct_to_executive'] =
+          payload['direct_to_executive'] == true ||
           payload['direct_to_executive'] == 1;
       // Older servers need not know about tombstone columns for ordinary adds.
       if (payload['voided_at'] != null) {
-        await _client.rpc('void_subscription_payment', params: {
-          'payment_sync_uuid': payload['sync_uuid'],
-          'reason': payload['void_reason'],
-        });
+        await _client.rpc(
+          'void_subscription_payment',
+          params: {
+            'payment_sync_uuid': payload['sync_uuid'],
+            'reason': payload['void_reason'],
+          },
+        );
         return;
       }
       payload.remove('voided_at');
@@ -68,8 +98,9 @@ class CloudService {
       for (final entry in fkMap.entries) {
         final localValue = payload[entry.key];
         if (localValue == null) continue;
-        final parentId =
-            localValue is int ? localValue : int.tryParse('$localValue');
+        final parentId = localValue is int
+            ? localValue
+            : int.tryParse('$localValue');
         if (parentId == null)
           throw StateError('معرف مرجعي غير صالح: ${entry.key}');
         final parentSync = await _localSyncUuid(entry.value, parentId);
@@ -78,7 +109,8 @@ class CloudService {
         final remoteId = await _remoteIdBySyncUuid(entry.value, parentSync);
         if (remoteId == null)
           throw StateError(
-              'السجل المرجعي ${entry.value} لم يصل إلى Supabase بعد.');
+            'السجل المرجعي ${entry.value} لم يصل إلى Supabase بعد.',
+          );
         payload[entry.key] = remoteId;
       }
     }
@@ -104,17 +136,28 @@ class CloudService {
     }
   }
 
-  Future<void> deleteRowBySyncUuid(
-      {required String table, required String syncUuid}) async {
+  Future<void> deleteRowBySyncUuid({
+    required String table,
+    required String syncUuid,
+  }) async {
     if (!enabled) throw StateError('Supabase غير مهيأ.');
     await _client.from(table).delete().eq('sync_uuid', syncUuid);
   }
 
-  Future<bool> _localIsNewer(DatabaseExecutor db, String table, int localId,
-      String? remoteUpdatedAt) async {
+  Future<bool> _localIsNewer(
+    DatabaseExecutor db,
+    String table,
+    int localId,
+    String? remoteUpdatedAt,
+  ) async {
     if (remoteUpdatedAt == null) return false;
-    final rows = await db.query(table,
-        columns: ['updated_at'], where: 'id=?', whereArgs: [localId], limit: 1);
+    final rows = await db.query(
+      table,
+      columns: ['updated_at'],
+      where: 'id=?',
+      whereArgs: [localId],
+      limit: 1,
+    );
     if (rows.isEmpty || rows.first['updated_at'] == null) return false;
     final local = DateTime.tryParse(rows.first['updated_at'].toString());
     final remote = DateTime.tryParse(remoteUpdatedAt);
@@ -140,12 +183,20 @@ class CloudService {
       for (final r in districts) {
         final sync = r['sync_uuid']?.toString();
         if (sync == null) continue;
-        final bySync = await db.query('districts',
-            where: 'sync_uuid=?', whereArgs: [sync], limit: 1);
+        final bySync = await db.query(
+          'districts',
+          where: 'sync_uuid=?',
+          whereArgs: [sync],
+          limit: 1,
+        );
         int? id = bySync.isEmpty ? null : bySync.first['id'] as int;
         if (id != null &&
             await _localIsNewer(
-                db, 'districts', id, r['updated_at']?.toString())) {
+              db,
+              'districts',
+              id,
+              r['updated_at']?.toString(),
+            )) {
           districtMap[r['id'].toString()] = id;
           continue;
         }
@@ -155,8 +206,12 @@ class CloudService {
           // من البذر الأولي (_seedBraeknaInstitutions) الذي يُنشئ نفس
           // أسماء المناطق محليًا عند أول تشغيل بمعرف مختلف عن السحابة.
           // بدون هذا الفحص، الإدخال أدناه يصطدم بقيد UNIQUE على name.
-          final byName = await db.query('districts',
-              where: 'name=?', whereArgs: [name], limit: 1);
+          final byName = await db.query(
+            'districts',
+            where: 'name=?',
+            whereArgs: [name],
+            limit: 1,
+          );
           if (byName.isNotEmpty) id = byName.first['id'] as int;
         }
         final values = {
@@ -164,9 +219,10 @@ class CloudService {
           'name': r['name'],
           'sort_order': r['sort_order'] ?? 0,
           'created_at': r['created_at'] ?? DateTime.now().toIso8601String(),
-          'updated_at': r['updated_at'] ??
+          'updated_at':
+              r['updated_at'] ??
               r['created_at'] ??
-              DateTime.now().toIso8601String()
+              DateTime.now().toIso8601String(),
         };
         if (id == null)
           id = await db.insert('districts', values);
@@ -180,12 +236,20 @@ class CloudService {
         final sync = r['sync_uuid']?.toString();
         final districtId = districtMap[r['district_id']?.toString()];
         if (sync == null || districtId == null) continue;
-        final bySync = await db.query('institutions',
-            where: 'sync_uuid=?', whereArgs: [sync], limit: 1);
+        final bySync = await db.query(
+          'institutions',
+          where: 'sync_uuid=?',
+          whereArgs: [sync],
+          limit: 1,
+        );
         int? id = bySync.isEmpty ? null : bySync.first['id'] as int;
         if (id != null &&
             await _localIsNewer(
-                db, 'institutions', id, r['updated_at']?.toString())) {
+              db,
+              'institutions',
+              id,
+              r['updated_at']?.toString(),
+            )) {
           institutionMap[r['id'].toString()] = id;
           continue;
         }
@@ -193,10 +257,12 @@ class CloudService {
         if (id == null && name != null) {
           // نفس منطق districts أعلاه، لكن القيد هنا مركّب
           // (district_id, name) بدل عمود مفرد.
-          final byName = await db.query('institutions',
-              where: 'district_id=? AND name=?',
-              whereArgs: [districtId, name],
-              limit: 1);
+          final byName = await db.query(
+            'institutions',
+            where: 'district_id=? AND name=?',
+            whereArgs: [districtId, name],
+            limit: 1,
+          );
           if (byName.isNotEmpty) id = byName.first['id'] as int;
         }
         final values = {
@@ -209,18 +275,29 @@ class CloudService {
           'other_union_members': r['other_union_members'] ?? 0,
           'non_union_staff': r['non_union_staff'] ?? 0,
           'created_at': r['created_at'] ?? DateTime.now().toIso8601String(),
-          'updated_at': r['updated_at'] ??
+          'updated_at':
+              r['updated_at'] ??
               r['created_at'] ??
-              DateTime.now().toIso8601String()
+              DateTime.now().toIso8601String(),
         };
         if (id == null)
           id = await db.insert('institutions', values);
         else
-          await db
-              .update('institutions', values, where: 'id=?', whereArgs: [id]);
+          await db.update(
+            'institutions',
+            values,
+            where: 'id=?',
+            whereArgs: [id],
+          );
         institutionMap[r['id'].toString()] = id;
       }
 
+      final pendingMembers = (await db.query(
+        'sync_outbox',
+        columns: ['local_row_id'],
+        where: 'table_name=? AND synced_at IS NULL',
+        whereArgs: ['members'],
+      )).map((row) => row['local_row_id'] as int).toSet();
       final memberMap = <String, int>{};
       for (final r in members) {
         final sync = r['sync_uuid']?.toString();
@@ -228,12 +305,21 @@ class CloudService {
         final institutionId = institutionMap[r['institution_id']?.toString()];
         if (sync == null || districtId == null || institutionId == null)
           continue;
-        final bySync = await db.query('members',
-            where: 'sync_uuid=?', whereArgs: [sync], limit: 1);
+        final bySync = await db.query(
+          'members',
+          where: 'sync_uuid=?',
+          whereArgs: [sync],
+          limit: 1,
+        );
         int? id = bySync.isEmpty ? null : bySync.first['id'] as int;
         if (id != null &&
-            await _localIsNewer(
-                db, 'members', id, r['updated_at']?.toString())) {
+            (pendingMembers.contains(id) ||
+                await _localIsNewer(
+                  db,
+                  'members',
+                  id,
+                  r['updated_at']?.toString(),
+                ))) {
           memberMap[r['id'].toString()] = id;
           continue;
         }
@@ -251,9 +337,10 @@ class CloudService {
           if (r.containsKey('joined_on')) 'joined_on': r['joined_on'],
           'is_archived': r['is_archived'] == true ? 1 : 0,
           'created_at': r['created_at'] ?? DateTime.now().toIso8601String(),
-          'updated_at': r['updated_at'] ??
+          'updated_at':
+              r['updated_at'] ??
               r['created_at'] ??
-              DateTime.now().toIso8601String()
+              DateTime.now().toIso8601String(),
         };
         if (id == null)
           id = await db.insert('members', values);
@@ -269,8 +356,12 @@ class CloudService {
         for (final r in rows) {
           final sync = r['sync_uuid']?.toString();
           if (sync == null) continue;
-          final bySync = await db.query(table,
-              where: 'sync_uuid=?', whereArgs: [sync], limit: 1);
+          final bySync = await db.query(
+            table,
+            where: 'sync_uuid=?',
+            whereArgs: [sync],
+            limit: 1,
+          );
           int? id = bySync.isEmpty ? null : bySync.first['id'] as int;
           if (id != null &&
               await _localIsNewer(db, table, id, r['updated_at']?.toString()))
@@ -284,9 +375,10 @@ class CloudService {
                   'description': r['description'],
                   'created_at':
                       r['created_at'] ?? DateTime.now().toIso8601String(),
-                  'updated_at': r['updated_at'] ??
+                  'updated_at':
+                      r['updated_at'] ??
                       r['created_at'] ??
-                      DateTime.now().toIso8601String()
+                      DateTime.now().toIso8601String(),
                 }
               : {
                   'sync_uuid': sync,
@@ -295,9 +387,10 @@ class CloudService {
                   'notes': r['notes'],
                   'created_at':
                       r['created_at'] ?? DateTime.now().toIso8601String(),
-                  'updated_at': r['updated_at'] ??
+                  'updated_at':
+                      r['updated_at'] ??
                       r['created_at'] ??
-                      DateTime.now().toIso8601String()
+                      DateTime.now().toIso8601String(),
                 };
           if (id == null)
             await db.insert(table, values);
@@ -311,12 +404,17 @@ class CloudService {
 
   /// Reconciles the visible rows by stable ID. A pending local write wins the
   /// pre-push pull; the result will be checked again after upload.
-  Future<int> applyPaymentRows(DatabaseExecutor db,
-      List<Map<String, dynamic>> payments, Map<String, int> memberMap) async {
-    final pendingRows = await db.query('sync_outbox',
-        columns: ['local_row_id'],
-        where: 'table_name=? AND synced_at IS NULL',
-        whereArgs: ['subscription_payments']);
+  Future<int> applyPaymentRows(
+    DatabaseExecutor db,
+    List<Map<String, dynamic>> payments,
+    Map<String, int> memberMap,
+  ) async {
+    final pendingRows = await db.query(
+      'sync_outbox',
+      columns: ['local_row_id'],
+      where: 'table_name=? AND synced_at IS NULL',
+      whereArgs: ['subscription_payments'],
+    );
     final pending = pendingRows.map((r) => r['local_row_id'] as int).toSet();
     final groups = <(int, int)>{};
     var skipped = 0;
@@ -332,8 +430,12 @@ class CloudService {
         skipped++;
         continue;
       }
-      final bySync = await db.query('subscription_payments',
-          where: 'sync_uuid=?', whereArgs: [sync], limit: 1);
+      final bySync = await db.query(
+        'subscription_payments',
+        where: 'sync_uuid=?',
+        whereArgs: [sync],
+        limit: 1,
+      );
       final old = bySync.firstOrNull;
       final id = old?['id'] as int?;
       if (old?['member_id'] case final int member) {
@@ -346,7 +448,11 @@ class CloudService {
       if (memberId != null) groups.add((memberId, year));
       if (id != null &&
           await _localIsNewer(
-              db, 'subscription_payments', id, r['updated_at']?.toString()))
+            db,
+            'subscription_payments',
+            id,
+            r['updated_at']?.toString(),
+          ))
         continue;
       final values = {
         'sync_uuid': sync,
@@ -373,19 +479,27 @@ class CloudService {
         'voided_at': r['voided_at'],
         'void_reason': r['void_reason'],
         'created_at': r['created_at'] ?? DateTime.now().toIso8601String(),
-        'updated_at': r['updated_at'] ??
+        'updated_at':
+            r['updated_at'] ??
             r['created_at'] ??
-            DateTime.now().toIso8601String()
+            DateTime.now().toIso8601String(),
       };
       if (id == null) {
         await db.insert('subscription_payments', values);
       } else {
         if (old?['member_id'] != memberId || old?['payment_year'] != year) {
-          await db.delete('payment_allocations',
-              where: 'payment_id=?', whereArgs: [id]);
+          await db.delete(
+            'payment_allocations',
+            where: 'payment_id=?',
+            whereArgs: [id],
+          );
         }
-        await db.update('subscription_payments', values,
-            where: 'id=?', whereArgs: [id]);
+        await db.update(
+          'subscription_payments',
+          values,
+          where: 'id=?',
+          whereArgs: [id],
+        );
       }
     }
 
