@@ -101,6 +101,17 @@ void main() {
         hasLength(1));
   });
 
+  test('stale remote payment cannot resurrect a confirmed cancellation', () async {
+    await pull([payment()]);
+    await pull([payment(voidedAt: '2026-03-02T00:00:00Z')]);
+    final delayed = payment()..['updated_at'] = '2026-03-03T00:00:00Z';
+    await pull([delayed]);
+    expect(await repo.paymentsForMember(member), isEmpty);
+    expect(await repo.totalSubscriptionPaidByMember(member), 0);
+    final db = await AppDatabase.instance.database;
+    expect(await db.query('payment_allocations'), isEmpty);
+  });
+
   test('remote cancellation clears previously imported allocations', () async {
     await pull([payment()]);
     await pull([payment(voidedAt: '2026-03-02T00:00:00Z')]);

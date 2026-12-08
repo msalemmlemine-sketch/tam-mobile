@@ -51,9 +51,8 @@ typedef _LedgerInputs = ({
   Map<int, int> rates,
   int fallback,
   Map<int, Map<int, int>> dues,
-  Map<int, Map<int, int>> allocations,
-  Map<int, int> allocatedTotals,
   Map<int, int> received,
+  Map<int, Map<int, int>> receiptsByYear,
 });
 
 class ReportService {
@@ -128,8 +127,8 @@ class ReportService {
           row['amount'],
         );
       }
-      final eligibleIds = <int>{};
       final received = <int, int>{};
+      final receiptsByYear = <int, Map<int, int>>{};
       for (final raw in await txn.query(
         'subscription_payments',
         columns: [
@@ -147,43 +146,24 @@ class ReportService {
         whereArgs: memberId == null ? null : [memberId],
       )) {
         final payment = SubscriptionPayment.fromMap(raw);
-        if (paymentReportDate(payment).isAfter(ref)) continue;
-        eligibleIds.add(payment.id!);
+        if (payment.paymentYear < 2026 || ledgerReceiptDate(payment).isAfter(ref)) continue;
         final id = payment.memberId!;
+        final amount = ledgerUnits(payment.subscriptionAmount);
+        (receiptsByYear[id] ??= {}).update(
+          payment.paymentYear, (n) => n + amount, ifAbsent: () => amount,
+        );
         received.update(
           id,
           (n) => n + ledgerUnits(payment.subscriptionAmount),
           ifAbsent: () => ledgerUnits(payment.subscriptionAmount),
         );
       }
-      final allocations = <int, Map<int, int>>{};
-      final allocatedTotals = <int, int>{};
-      for (final row in await txn.rawQuery('''
-        SELECT a.payment_id, a.allocated_amount, d.member_id, d.due_year, d.due_month
-        FROM payment_allocations a
-        JOIN subscription_dues d ON d.id = a.due_id
-        JOIN subscription_payments p ON p.id = a.payment_id AND p.member_id = d.member_id
-            AND p.voided_at IS NULL
-        ${memberId == null ? '' : 'WHERE d.member_id = ?'}
-      ''', memberId == null ? null : [memberId])) {
-        if (!eligibleIds.contains(row['payment_id'])) continue;
-        final id = row['member_id'] as int;
-        final key = periodKey(row['due_year'] as int, row['due_month'] as int);
-        final units = ledgerUnits(row['allocated_amount']);
-        (allocations[id] ??= {}).update(
-          key,
-          (n) => n + units,
-          ifAbsent: () => units,
-        );
-        allocatedTotals.update(id, (n) => n + units, ifAbsent: () => units);
-      }
       return (
         rates: rates,
         fallback: fallback,
         dues: dues,
-        allocations: allocations,
-        allocatedTotals: allocatedTotals,
         received: received,
+        receiptsByYear: receiptsByYear,
       );
     });
   }
@@ -197,10 +177,11 @@ class ReportService {
     asOf: asOf,
     rates: inputs.rates,
     bookedDues: inputs.dues[member.id] ?? const {},
-    allocations: inputs.allocations[member.id] ?? const {},
+    allocations: const {},
     fallbackMonthlyRate: inputs.fallback,
     received: inputs.received[member.id] ?? 0,
-    allocatedAcrossAllPeriods: inputs.allocatedTotals[member.id] ?? 0,
+    allocatedAcrossAllPeriods: 0,
+    receiptsByYear: inputs.receiptsByYear[member.id] ?? const {},
   );
 
   Future<List<MemberDebtRow>> overdueReport({

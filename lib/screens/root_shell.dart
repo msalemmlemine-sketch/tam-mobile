@@ -27,6 +27,7 @@ class _RootShellState extends State<RootShell> {
   int _index = 0;
   int _dashboardRefresh = 0;
   int _paymentsRefresh = 0;
+  int _fundRefresh = 0;
   Timer? _syncTimer;
   bool _refreshingSession = false;
 
@@ -92,6 +93,7 @@ class _RootShellState extends State<RootShell> {
       setState(() {
         _dashboardRefresh++;
         _paymentsRefresh++;
+        _fundRefresh++;
       });
     }
   }
@@ -175,11 +177,11 @@ class _RootShellState extends State<RootShell> {
         Icons.receipt_long,
         SubscriptionsScreen(refreshVersion: _paymentsRefresh),
       ),
-      const _Destination(
+      _Destination(
         'الصندوق',
         Icons.account_balance_wallet_outlined,
         Icons.account_balance_wallet,
-        FundScreen(),
+        FundScreen(refreshVersion: _fundRefresh),
       ),
       const _Destination(
         'المزيد',
@@ -221,6 +223,7 @@ class _RootShellState extends State<RootShell> {
                   final screen = destinations[i].screen;
                   if (screen is DashboardScreen) _dashboardRefresh++;
                   if (screen is SubscriptionsScreen) _paymentsRefresh++;
+                  if (screen is FundScreen) _fundRefresh++;
                 });
               },
               destinations: [

@@ -43,6 +43,7 @@ class CloudService {
       required Map<String, Object?> row}) async {
     if (!enabled) throw StateError('Supabase غير مهيأ.');
     final payload = Map<String, Object?>.from(row)..remove('id');
+    if (table == 'members' && payload['joined_on'] == null) payload.remove('joined_on');
     if (payload['sync_uuid'] == null)
       payload['sync_uuid'] = await _localSyncUuid(table, legacyId);
     if (payload['sync_uuid'] == null)
@@ -247,6 +248,7 @@ class CloudService {
           'notes': r['notes'],
           'membership_status': r['membership_status'] ?? 'active',
           'status_date': r['status_date'],
+          if (r.containsKey('joined_on')) 'joined_on': r['joined_on'],
           'is_archived': r['is_archived'] == true ? 1 : 0,
           'created_at': r['created_at'] ?? DateTime.now().toIso8601String(),
           'updated_at': r['updated_at'] ??
@@ -338,6 +340,9 @@ class CloudService {
         groups.add((member, old!['payment_year'] as int));
       }
       if (id != null && pending.contains(id)) continue;
+      // A cancelled payment is an immutable tombstone. A delayed or old
+      // server response must never restore it to active balances.
+      if (old?['voided_at'] != null && r['voided_at'] == null) continue;
       if (memberId != null) groups.add((memberId, year));
       if (id != null &&
           await _localIsNewer(

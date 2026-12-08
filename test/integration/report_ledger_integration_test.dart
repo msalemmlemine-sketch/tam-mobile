@@ -128,6 +128,31 @@ void main() {
       expect(await db.query('subscription_dues'), hasLength(1));
     },
   );
+  test('archive excluded, late membership, and prior-year debt receipts', () async {
+    final db = await AppDatabase.instance.database;
+    final late = member.copyWith(joinedOn: '2026-10-14', updatedAt: stamp);
+    await db.update('members', {'joined_on': late.joinedOn},
+        where: 'id = ?', whereArgs: [member.id]);
+    for (final entry in [(2025, 500, '2025-12-12'), (2026, 100, '2026-12-08'), (2026, 50, '2027-01-03')]) {
+      await db.insert('subscription_payments', {
+        'member_id': member.id, 'payment_year': entry.$1,
+        'subscription_amount': entry.$2, 'total_amount': entry.$2,
+        'payment_date': entry.$3, 'created_at': entry.$3,
+      });
+    }
+    final reports = ReportService();
+    final dec = await reports.ledgerForMember(late, referenceDate: DateTime(2026, 12, 8));
+    expect(dec.due, 200);
+    expect(dec.received, 100);
+    expect(dec.remaining, 100);
+    final overdue = await reports.overdueReport(referenceDate: DateTime(2026, 12, 8));
+    expect(overdue.singleWhere((row) => row.member.id == member.id).remaining, 100);
+    final jan = await reports.ledgerForMember(late, referenceDate: DateTime(2027, 1, 5));
+    expect(jan.due, 300);
+    expect(jan.received, 150);
+    expect(jan.remaining, 150);
+  });
+
   test(
       'payments journal uses oldest effective date, then ID, with period-end fallback',
       () async {

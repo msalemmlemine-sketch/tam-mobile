@@ -10,7 +10,8 @@ import '../../services/fund_service.dart';
 import '../../services/permission_service.dart';
 
 class FundScreen extends StatefulWidget {
-  const FundScreen({super.key});
+  const FundScreen({super.key, this.refreshVersion = 0});
+  final int refreshVersion;
 
   @override
   State<FundScreen> createState() => _FundScreenState();
@@ -43,6 +44,12 @@ class _FundScreenState extends State<FundScreen> {
   void initState() {
     super.initState();
     _future = _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant FundScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshVersion != widget.refreshVersion) _future = _load();
   }
 
   Future<FundDetailedReport> _load() =>
@@ -357,7 +364,7 @@ class _FundScreenState extends State<FundScreen> {
           value: '${_money(r.summary.openingBalance)} أ.م',
           subtitle: r.summary.openingIsManualOverride
               ? 'مُدخَل يدويًا'
-              : 'مرحَّل من ${reportYear - 1}',
+              : reportYear == 2026 ? 'بداية الحسابات الجديدة (الأرشيف منفصل)' : 'مرحَّل من ${reportYear - 1}',
         ),
         ReportSummaryCard(
           title: 'حصة الجهوي المحتسبة',
@@ -549,7 +556,7 @@ class _FundScreenState extends State<FundScreen> {
                   s.openingBalance,
                   note: s.openingIsManualOverride
                       ? '(مُدخَل يدويًا)'
-                      : '(مرحَّل من ${s.year - 1})',
+                      : s.year == 2026 ? '(بداية جديدة؛ الأرشيف منفصل)' : '(مرحَّل من ${s.year - 1})',
                   onEdit: canManage ? _setOpeningBalance : null,
                 ),
                 _line('+ حصة الجهوي المحتسبة', offices.regionalCalculatedShare),

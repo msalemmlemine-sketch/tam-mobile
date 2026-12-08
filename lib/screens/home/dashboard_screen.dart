@@ -134,8 +134,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                       child: Padding(
                         padding: const EdgeInsets.all(10),
-                        child: Icon(Icons.account_balance_outlined,
-                            color: scheme.onPrimaryContainer),
+                        child: Image.asset('assets/icon.png',
+                            width: 64, height: 64, fit: BoxFit.contain,
+                            semanticLabel: 'شعار تحالف أساتذة موريتانيا'),
                       ),
                     ),
                     const SizedBox(width: 12),

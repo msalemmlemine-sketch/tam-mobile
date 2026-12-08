@@ -25,7 +25,7 @@ class AppDatabase {
   AppDatabase._internal();
   static final AppDatabase instance = AppDatabase._internal();
 
-  static const int schemaVersion = 15;
+  static const int schemaVersion = 16;
   static const String dbFileName = 'tam.db';
 
   Database? _db;
@@ -150,6 +150,7 @@ class AppDatabase {
         notes TEXT,
         membership_status TEXT NOT NULL DEFAULT 'active',
         status_date TEXT,
+        joined_on TEXT,
         is_archived INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
@@ -606,6 +607,10 @@ class AppDatabase {
         await txn.execute('ALTER TABLE fund_opening_overrides_new RENAME TO fund_opening_overrides');
         await txn.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_fund_opening_overrides_sync_uuid ON fund_opening_overrides(sync_uuid)');
       });
+    }
+
+    if (oldVersion < 16) {
+      await db.execute('ALTER TABLE members ADD COLUMN joined_on TEXT');
     }
 
     if (oldVersion < 15) {

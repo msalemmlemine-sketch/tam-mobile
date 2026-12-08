@@ -3,14 +3,14 @@ import 'package:tam_mobile/models/member.dart';
 import 'package:tam_mobile/models/subscription_payment.dart';
 import 'package:tam_mobile/services/subscription_ledger.dart';
 
-Member member({String status = 'active', String? statusDate}) => Member(
+Member member({String status = 'active', String? statusDate, String registered = '2026-01-01'}) => Member(
   id: 1,
   name: 'اختبار',
   districtId: 1,
   institutionId: 1,
   membershipStatus: status,
   statusDate: statusDate,
-  createdAt: '2026-01-01',
+  createdAt: registered,
   updatedAt: '2026-01-01',
 );
 
@@ -73,6 +73,23 @@ void main() {
       expect(ledger(DateTime(2025, 12, 31)).months, isEmpty);
     },
   );
+
+  test('late registration and assigned-year debt rollover', () {
+    final result = SubscriptionLedger.calculate(
+      member: member(registered: '2026-10-17'),
+      asOf: DateTime(2027, 1, 10),
+      rates: {}, bookedDues: {}, allocations: {},
+      fallbackMonthlyRate: 100,
+      received: 150, allocatedAcrossAllPeriods: 0,
+      receiptsByYear: {2026: 150},
+    );
+    expect(result.months.map((m) => periodKey(m.year, m.month)),
+        [202611, 202612, 202701]);
+    expect(result.due, 300);
+    expect(result.settled, 150);
+    expect(result.remaining, 150);
+    expect(result.unallocated, 0);
+  });
 
   test('uses actual receipt date even when assigned to a different year', () {
     const receipt = SubscriptionPayment(

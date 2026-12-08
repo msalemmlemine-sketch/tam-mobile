@@ -36,6 +36,7 @@ class _MemberFormScreenState extends State<MemberFormScreen> {
   int? _institutionId;
   String _status = 'active';
   bool _saving = false;
+  DateTime? _joinedOn;
 
   bool get _isEditing => widget.member != null;
 
@@ -51,6 +52,7 @@ class _MemberFormScreenState extends State<MemberFormScreen> {
     _districtId = m?.districtId;
     _institutionId = m?.institutionId;
     _status = m?.membershipStatus ?? 'active';
+    _joinedOn = m == null ? DateTime.now() : DateTime.tryParse(m.joinedOn ?? '');
     _loadLookups();
   }
 
@@ -86,6 +88,7 @@ class _MemberFormScreenState extends State<MemberFormScreen> {
           phone: CsvNormalizer.normalizePhone(_phoneCtrl.text.trim()),
           notes: _notesCtrl.text.trim(),
           membershipStatus: _status,
+          joinedOn: _joinedOn?.toIso8601String().substring(0, 10),
           updatedAt: now,
         );
         await _memberRepo.update(updated);
@@ -99,6 +102,7 @@ class _MemberFormScreenState extends State<MemberFormScreen> {
           phone: CsvNormalizer.normalizePhone(_phoneCtrl.text.trim()),
           notes: _notesCtrl.text.trim(),
           membershipStatus: _status,
+          joinedOn: _joinedOn?.toIso8601String().substring(0, 10),
           createdAt: now,
           updatedAt: now,
         );
@@ -124,6 +128,23 @@ class _MemberFormScreenState extends State<MemberFormScreen> {
               decoration: const InputDecoration(labelText: 'الاسم الكامل *'),
               validator: (v) =>
                   (v == null || v.trim().isEmpty) ? 'الاسم مطلوب' : null,
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              title: const Text('تاريخ الانتساب الفعلي'),
+              subtitle: Text(_joinedOn == null
+                  ? 'غير مؤكد — يعتمد تاريخ التسجيل المسجل مؤقتًا'
+                  : _joinedOn!.toIso8601String().substring(0, 10)),
+              trailing: const Icon(Icons.calendar_month),
+              onTap: () async {
+                final date = await showDatePicker(
+                  context: context,
+                  initialDate: _joinedOn ?? DateTime.now(),
+                  firstDate: DateTime(1990),
+                  lastDate: DateTime.now(),
+                );
+                if (date != null && mounted) setState(() => _joinedOn = date);
+              },
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<int>(

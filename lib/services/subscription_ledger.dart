@@ -21,6 +21,29 @@ DateTime paymentReportDate(SubscriptionPayment payment) {
   return DateTime(payment.paymentYear, 12, 31);
 }
 
+/// Missing actual day and month: credit an already-recorded receipt once
+/// the record exists, without inventing its cash receipt date in exports.
+DateTime ledgerReceiptDate(SubscriptionPayment payment) {
+  if (DateTime.tryParse(payment.paymentDate ?? '') != null ||
+      (payment.paymentMonth != null && payment.paymentMonth! >= 1 &&
+          payment.paymentMonth! <= 12)) {
+    return paymentReportDate(payment);
+  }
+  final recorded = DateTime.tryParse(payment.createdAt);
+  return recorded == null ? paymentReportDate(payment) : calendarDay(recorded);
+}
+
+DateTime firstSubscriptionMonth(Member member) {
+  final baseline = DateTime(2026);
+  final explicit = DateTime.tryParse(member.joinedOn ?? '');
+  final registered = explicit ?? DateTime.tryParse(member.createdAt);
+  if (registered == null) return baseline;
+  final isLate = explicit != null
+      ? !calendarDay(registered).isBefore(baseline)
+      : calendarDay(registered).isAfter(baseline);
+  return isLate ? DateTime(registered.year, registered.month + 1) : baseline;
+}
+
 class SubscriptionMonth {
   final int year;
   final int month;
@@ -54,8 +77,8 @@ class SubscriptionLedger {
 
   /// The report is a snapshot, never a writer. A stored member-specific due
   /// wins over the period rate; the configured fallback applies only where
-  /// neither exists. Unallocated receipts are visible separately and are
-  /// never silently deemed to cover a month.
+  /// neither exists. Production reports allocate receipts by assigned year
+  /// to eligible dues oldest-first, independently of stale allocation rows.
   static SubscriptionLedger calculate({
     required Member member,
     required DateTime asOf,
@@ -65,8 +88,9 @@ class SubscriptionLedger {
     required int fallbackMonthlyRate,
     required int received,
     required int allocatedAcrossAllPeriods,
+    Map<int, int>? receiptsByYear,
   }) {
-    final start = DateTime(2026);
+    final start = firstSubscriptionMonth(member);
     final ref = calendarDay(asOf);
     final statusDate = DateTime.tryParse(member.statusDate ?? '');
     final cutoff = member.membershipStatus != 'active' && statusDate != null
@@ -76,6 +100,10 @@ class SubscriptionLedger {
     // must not pull earlier historical snapshots forward.
     final end = cutoff.isBefore(ref) ? cutoff : ref;
     final months = <SubscriptionMonth>[];
+    final balances = <int, int>{
+      for (final entry in (receiptsByYear ?? <int, int>{}).entries)
+        if (entry.key >= 2026) entry.key: entry.value,
+    };
     var month = start;
     while (!month.isAfter(end)) {
       final key = periodKey(month.year, month.month);
@@ -83,7 +111,12 @@ class SubscriptionLedger {
       // Never let an over-allocation or credit on one month offset a
       // different month in this view.
       final due = amount < 0 ? 0 : amount;
-      final paid = (allocations[key] ?? 0).clamp(0, due).toInt();
+      final paid = (receiptsByYear == null
+          ? allocations[key] ?? 0
+          : balances[month.year] ?? 0).clamp(0, due).toInt();
+      if (receiptsByYear != null) {
+        balances[month.year] = (balances[month.year] ?? 0) - paid;
+      }
       months.add(
         SubscriptionMonth(
           year: month.year,
@@ -96,8 +129,12 @@ class SubscriptionLedger {
     }
     return SubscriptionLedger(
       months: List.unmodifiable(months),
-      received: received,
-      unallocated: received - allocatedAcrossAllPeriods,
+      received: receiptsByYear == null ? received : receiptsByYear.entries
+          .where((entry) => entry.key >= 2026)
+          .fold(0, (sum, entry) => sum + entry.value),
+      unallocated: receiptsByYear == null
+          ? received - allocatedAcrossAllPeriods
+          : balances.values.fold(0, (sum, amount) => sum + amount),
     );
   }
 }

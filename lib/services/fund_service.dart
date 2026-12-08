@@ -55,7 +55,9 @@ class FundService {
 
     for (var year = startYear; year <= upTo; year++) {
       final override = await _fundRepo.openingOverrideForYear(year);
-      final opening = override ?? runningBalance;
+      // Pre-2026 balances remain accessible in the archive, without
+      // silently adding them to the new accounting period.
+      final opening = override ?? (year == 2026 ? 0.0 : runningBalance);
 
       final income = year == upTo && selectedIncome != null
           ? selectedIncome

@@ -9,6 +9,9 @@ import '../../models/subscription_payment.dart';
 import '../../repositories/member_repository.dart';
 import '../../repositories/subscription_repository.dart';
 import '../../services/payment_receipt_service.dart';
+import '../../services/cloud_config.dart';
+import '../../services/cloud_sync_engine.dart';
+import '../../services/sync_outbox.dart';
 import '../../services/permission_service.dart';
 import '../../widgets/payment_receipt_button.dart';
 
@@ -149,12 +152,12 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, refresh) => AlertDialog(
-          title: const Text('إلغاء الدفعة؟'),
+          title: const Text('حذف الدفعة من الحسابات؟'),
           content: TextField(
             maxLength: 250,
             onChanged: (value) => refresh(() => note = value),
             decoration:
-                const InputDecoration(labelText: 'سبب الإلغاء (إلزامي)'),
+                const InputDecoration(labelText: 'سبب الحذف (إلزامي)'),
           ),
           actions: [
             TextButton(
@@ -163,7 +166,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
               onPressed: note.trim().isEmpty
                   ? null
                   : () => Navigator.pop(ctx, note.trim()),
-              child: const Text('إلغاء الدفعة'),
+              child: const Text('تأكيد الحذف'),
             ),
           ],
         ),
@@ -171,8 +174,31 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     );
     if (reason == null || !mounted) return;
     try {
-      await _subRepo.voidPayment(id, reason: reason);
-      if (mounted) await _refresh();
+      final count = await _subRepo.voidPayment(id, reason: reason);
+      if (!mounted) return;
+      await _refresh();
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.showSnackBar(SnackBar(content: Text(count == 0
+          ? 'الدفعة ملغاة بالفعل.'
+          : CloudConfig.enabled
+              ? 'أُزيلت الدفعة من الحسابات المحلية؛ جارٍ المزامنة.'
+              : 'أُزيلت الدفعة من الحسابات مع حفظ سجل التدقيق.')));
+      if (CloudConfig.enabled) {
+        try {
+          await CloudSyncEngine().pushPending();
+          final pending = await const SyncOutbox().hasPendingPayment(id);
+          if (mounted) {
+            messenger.showSnackBar(SnackBar(content: Text(pending
+                ? 'الحذف محفوظ محليًا. لم يتأكد من السحابة بعد؛ راجع حالة المزامنة.'
+                : 'تمت مزامنة حذف الدفعة.')));
+            await _refresh();
+          }
+        } catch (_) {
+          if (mounted) messenger.showSnackBar(const SnackBar(
+              content: Text('الحذف محفوظ محليًا، والمزامنة معلقة.')));
+        }
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -187,8 +213,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     final canAdd = PermissionService.can(Permission.addPayments);
     final canEdit =
         !widget.receiptSearch && PermissionService.can(Permission.editPayments);
-    final canDelete = !widget.receiptSearch &&
-        PermissionService.can(Permission.deletePayments);
+    final canDelete = PermissionService.can(Permission.deletePayments);
     if (!_canRead) {
       return Scaffold(
         appBar: AppBar(title: const Text('الدفعات')),
@@ -353,7 +378,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                                         if (canDelete)
                                           const PopupMenuItem(
                                               value: 'void',
-                                              child: Text('إلغاء موثّق')),
+                                              child: Text('حذف الدفعة (موثّق)')),
                                       ],
                                     ),
                             );

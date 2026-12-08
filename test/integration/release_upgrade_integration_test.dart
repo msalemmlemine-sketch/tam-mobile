@@ -3,7 +3,7 @@ import 'package:tam_mobile/core/database/app_database.dart';
 import 'test_helper.dart';
 
 void main() {
-  test('schema 14 to 15 retains existing receipt amounts and local data',
+  test('schema 14 to 16 retains existing receipt amounts and local data',
       () async {
     final temporary = await openFreshTestDatabase();
     try {
@@ -22,6 +22,7 @@ void main() {
           .execute('ALTER TABLE subscription_payments DROP COLUMN void_reason');
       await db
           .execute('ALTER TABLE subscription_payments DROP COLUMN voided_at');
+      await db.execute('ALTER TABLE members DROP COLUMN joined_on');
       await db.execute('PRAGMA user_version = 14');
       await AppDatabase.instance.close();
 
@@ -31,7 +32,7 @@ void main() {
           .single;
       expect(
           (await upgraded.rawQuery('PRAGMA user_version')).single.values.single,
-          15);
+          16);
       expect(row['sync_uuid'], 'prior-payment-fixture');
       expect(row['total_amount'], 230);
       expect(row['subscription_amount'], 200);
