@@ -147,7 +147,7 @@ class _MemberFormScreenState extends State<MemberFormScreen> {
               title: const Text('تاريخ الانتساب الفعلي'),
               subtitle: Text(
                 _joinedOn == null
-                    ? 'غير مؤكد — يعتمد تاريخ التسجيل المسجل مؤقتًا'
+                    ? 'غير محدد — يُحتسب الاشتراك من يناير 2026'
                     : _joinedOn!.toIso8601String().substring(0, 10),
               ),
               trailing: const Icon(Icons.calendar_month),

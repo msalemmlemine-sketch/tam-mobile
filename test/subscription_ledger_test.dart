@@ -3,7 +3,12 @@ import 'package:tam_mobile/models/member.dart';
 import 'package:tam_mobile/models/subscription_payment.dart';
 import 'package:tam_mobile/services/subscription_ledger.dart';
 
-Member member({String status = 'active', String? statusDate, String registered = '2026-01-01'}) => Member(
+Member member({
+  String status = 'active',
+  String? statusDate,
+  String registered = '2026-01-01',
+  String? joinedOn,
+}) => Member(
   id: 1,
   name: 'اختبار',
   districtId: 1,
@@ -11,6 +16,7 @@ Member member({String status = 'active', String? statusDate, String registered =
   membershipStatus: status,
   statusDate: statusDate,
   createdAt: registered,
+  joinedOn: joinedOn,
   updatedAt: '2026-01-01',
 );
 
@@ -74,17 +80,52 @@ void main() {
     },
   );
 
+  test('legacy record created late still owes January through December', () {
+    final result = SubscriptionLedger.calculate(
+      member: member(registered: '2026-09-10'),
+      asOf: DateTime(2026, 12, 8),
+      rates: {},
+      bookedDues: {},
+      allocations: {},
+      fallbackMonthlyRate: 100,
+      received: 400,
+      allocatedAcrossAllPeriods: 0,
+      receiptsByYear: {2025: 500, 2026: 400},
+    );
+    expect(result.months.length, 12);
+    expect(result.due, 1200);
+    expect(result.remaining, 800);
+    expect(
+      firstSubscriptionMonth(member(joinedOn: '2025-12-31')),
+      DateTime(2026),
+    );
+    expect(
+      firstSubscriptionMonth(member(joinedOn: '2026-01-01')),
+      DateTime(2026, 2),
+    );
+    expect(
+      firstSubscriptionMonth(member(joinedOn: '2026-12-08')),
+      DateTime(2027),
+    );
+  });
+
   test('late registration and assigned-year debt rollover', () {
     final result = SubscriptionLedger.calculate(
-      member: member(registered: '2026-10-17'),
+      member: member(registered: '2026-10-17', joinedOn: '2026-10-17'),
       asOf: DateTime(2027, 1, 10),
-      rates: {}, bookedDues: {}, allocations: {},
+      rates: {},
+      bookedDues: {},
+      allocations: {},
       fallbackMonthlyRate: 100,
-      received: 150, allocatedAcrossAllPeriods: 0,
+      received: 150,
+      allocatedAcrossAllPeriods: 0,
       receiptsByYear: {2026: 150},
     );
-    expect(result.months.map((m) => periodKey(m.year, m.month)),
-        [202611, 202612, 202701]);
+    expect(result.months.map((m) => periodKey(m.year, m.month)), [
+      202611,
+      202612,
+      202701,
+    ]);
     expect(result.due, 300);
     expect(result.settled, 150);
     expect(result.remaining, 150);

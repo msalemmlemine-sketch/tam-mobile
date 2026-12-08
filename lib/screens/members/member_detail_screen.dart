@@ -125,7 +125,10 @@ class _MemberDetailScreenState extends State<MemberDetailScreen> {
                         _row('رقم البطاقة', m.cardNo ?? '—'),
                         _row('الهاتف', m.phone ?? '—'),
                         _row('الحالة', _statusLabel(m.membershipStatus)),
-                        _row('تاريخ الانتساب الفعلي', m.joinedOn ?? 'غير محدد'),
+                        _row(
+                          'تاريخ الانتساب الفعلي',
+                          m.joinedOn ?? 'غير محدد (الحساب من يناير 2026)',
+                        ),
                         if (PermissionService.can(
                           Permission.editMembershipDate,
                         ))

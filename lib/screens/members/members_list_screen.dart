@@ -311,7 +311,7 @@ class _MembersListScreenState extends State<MembersListScreen> {
                                 Expanded(
                                   child: Text(
                                     member.joinedOn == null
-                                        ? 'تاريخ الانتساب: غير محدد'
+                                        ? 'تاريخ غير محدد (الحساب من يناير 2026)'
                                         : 'تاريخ الانتساب: ${member.joinedOn}',
                                     style: TextStyle(
                                       color: member.joinedOn == null

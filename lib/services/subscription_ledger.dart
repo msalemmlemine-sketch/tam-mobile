@@ -25,7 +25,8 @@ DateTime paymentReportDate(SubscriptionPayment payment) {
 /// the record exists, without inventing its cash receipt date in exports.
 DateTime ledgerReceiptDate(SubscriptionPayment payment) {
   if (DateTime.tryParse(payment.paymentDate ?? '') != null ||
-      (payment.paymentMonth != null && payment.paymentMonth! >= 1 &&
+      (payment.paymentMonth != null &&
+          payment.paymentMonth! >= 1 &&
           payment.paymentMonth! <= 12)) {
     return paymentReportDate(payment);
   }
@@ -36,12 +37,12 @@ DateTime ledgerReceiptDate(SubscriptionPayment payment) {
 DateTime firstSubscriptionMonth(Member member) {
   final baseline = DateTime(2026);
   final explicit = DateTime.tryParse(member.joinedOn ?? '');
-  final registered = explicit ?? DateTime.tryParse(member.createdAt);
-  if (registered == null) return baseline;
-  final isLate = explicit != null
-      ? !calendarDay(registered).isBefore(baseline)
-      : calendarDay(registered).isAfter(baseline);
-  return isLate ? DateTime(registered.year, registered.month + 1) : baseline;
+  // Imported/legacy members without a confirmed enrollment date start
+  // in January 2026. Record creation is not evidence of late enrollment.
+  if (explicit == null || calendarDay(explicit).isBefore(baseline)) {
+    return baseline;
+  }
+  return DateTime(explicit.year, explicit.month + 1);
 }
 
 class SubscriptionMonth {
@@ -111,9 +112,12 @@ class SubscriptionLedger {
       // Never let an over-allocation or credit on one month offset a
       // different month in this view.
       final due = amount < 0 ? 0 : amount;
-      final paid = (receiptsByYear == null
-          ? allocations[key] ?? 0
-          : balances[month.year] ?? 0).clamp(0, due).toInt();
+      final paid =
+          (receiptsByYear == null
+                  ? allocations[key] ?? 0
+                  : balances[month.year] ?? 0)
+              .clamp(0, due)
+              .toInt();
       if (receiptsByYear != null) {
         balances[month.year] = (balances[month.year] ?? 0) - paid;
       }
@@ -129,9 +133,11 @@ class SubscriptionLedger {
     }
     return SubscriptionLedger(
       months: List.unmodifiable(months),
-      received: receiptsByYear == null ? received : receiptsByYear.entries
-          .where((entry) => entry.key >= 2026)
-          .fold(0, (sum, entry) => sum + entry.value),
+      received: receiptsByYear == null
+          ? received
+          : receiptsByYear.entries
+                .where((entry) => entry.key >= 2026)
+                .fold(0, (sum, entry) => sum + entry.value),
       unallocated: receiptsByYear == null
           ? received - allocatedAcrossAllPeriods
           : balances.values.fold(0, (sum, amount) => sum + amount),
