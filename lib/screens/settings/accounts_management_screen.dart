@@ -5,6 +5,7 @@ import '../../repositories/user_repository.dart';
 import '../../services/admin_users_service.dart';
 import '../../services/cloud_config.dart';
 import '../../services/permission_service.dart';
+import '../../services/institution_rep_service.dart';
 
 /// Role, access status and temporary credentials; no permanent deletion.
 class AccountsManagementScreen extends StatefulWidget {
@@ -20,6 +21,9 @@ class _AccountsManagementScreenState extends State<AccountsManagementScreen> {
   final _admin = AdminUsersService();
   List<AppUser> _users = [];
   bool _busy = true;
+  final _representatives = InstitutionRepService();
+  Map<String, String> _repAssignments = {};
+  bool _repAvailable = false;
 
   @override
   void initState() {
@@ -44,7 +48,11 @@ class _AccountsManagementScreenState extends State<AccountsManagementScreen> {
 
   Future<void> _load() async {
     if (!mounted) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _repAvailable = false;
+      _repAssignments = {};
+    });
     try {
       if (CloudConfig.enabled) {
         await _repo.syncProfilesFromCloud();
@@ -52,13 +60,97 @@ class _AccountsManagementScreenState extends State<AccountsManagementScreen> {
         await _repo.backfillLocalMemberAccounts();
       }
       final users = await _repo.getAll();
-      if (mounted) setState(() => _users = users);
+      Map<String, String> assigned = {};
+      bool ready = false;
+      if (CloudConfig.enabled) {
+        try {
+          assigned = await _representatives.assignments();
+          ready = true;
+        } catch (_) {
+          // Existing accounts still work before the new SQL is deployed.
+        }
+      }
+      if (mounted)
+        setState(() {
+          _users = users;
+          _repAssignments = assigned;
+          _repAvailable = ready;
+        });
     } catch (_) {
       final users = await _repo.getAll();
       if (mounted) setState(() => _users = users);
       _notify('تعذّر تحديث قائمة الحسابات من المصدر. ستظهر آخر قائمة محفوظة.');
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _toggleRepresentative(AppUser user) async {
+    final account = user.cloudUserId;
+    if (account == null || user.role != AppRole.member || !_repAvailable)
+      return;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: const Text('ممثل المؤسسة'),
+              onTap: () => Navigator.pop(ctx, 'institution'),
+            ),
+            ListTile(
+              title: const Text('ممثل المقاطعة'),
+              onTap: () => Navigator.pop(ctx, 'district'),
+            ),
+            if (_repAssignments.containsKey(account))
+              ListTile(
+                title: const Text('إلغاء التمثيل'),
+                onTap: () => Navigator.pop(ctx, 'revoke'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    final enabled = choice != 'revoke';
+    final scopeName = choice == 'district' ? 'المقاطعة' : 'المؤسسة';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(enabled ? 'تعيين ممثل $scopeName؟' : 'إلغاء التمثيل؟'),
+        content: Text(
+          enabled
+              ? 'سيتمكن ${user.displayName} من الاطلاع على أسماء المنتسبين والدفعات والديون ضمن $scopeName المرتبطة به فقط، بلا تعديل.'
+              : 'سيعود الحساب إلى الاطلاع على وضعيته الشخصية فقط.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('تأكيد'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await _representatives.assign(
+        account,
+        enabled,
+        scope: enabled ? choice : "institution",
+      );
+      await _load();
+      _notify(enabled ? 'تم تعيين ممثل $scopeName' : 'تم إلغاء التمثيل');
+    } catch (_) {
+      if (mounted) setState(() => _busy = false);
+      _notify(
+        'تعذر التعيين: تحقق من ارتباط الحساب بمنتسب نشط وصلاحية المدير والمزامنة.',
+      );
     }
   }
 
@@ -334,11 +426,26 @@ class _AccountsManagementScreenState extends State<AccountsManagementScreen> {
               onRefresh: _load,
               child: ListView.separated(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-                itemCount: _users.length,
+                itemCount:
+                    _users.length +
+                    (CloudConfig.enabled && !_repAvailable ? 1 : 0),
                 separatorBuilder: (_, __) => const SizedBox(height: 6),
                 itemBuilder: (context, index) {
+                  if (CloudConfig.enabled && !_repAvailable) {
+                    if (index == 0)
+                      return const Card(
+                        child: ListTile(
+                          title: Text('تصنيف ممثلي المؤسسات غير متاح حاليًا'),
+                          subtitle: Text(
+                            'يلزم تفعيل تحديث قاعدة البيانات والاتصال بالسحابة.',
+                          ),
+                        ),
+                      );
+                    index--;
+                  }
                   final user = _users[index];
                   final isSelf = user.id == PermissionService.currentUser?.id;
+                  final institution = _repAssignments[user.cloudUserId];
                   final pending =
                       CloudConfig.enabled && user.cloudUserId == null;
                   return Card(
@@ -358,7 +465,7 @@ class _AccountsManagementScreenState extends State<AccountsManagementScreen> {
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       subtitle: Text(
-                        '${user.username} • ${user.role.label}'
+                        '${user.username} • ${institution == null ? user.role.label : institution}'
                         '${user.isActive ? '' : ' • معطّل'}'
                         '${pending ? ' • غير مرتبط سحابيًا' : ''}'
                         '${user.mustChangePassword ? ' • يحتاج تعيين كلمة مرور أو تغييرها' : ''}',
@@ -368,6 +475,9 @@ class _AccountsManagementScreenState extends State<AccountsManagementScreen> {
                           : PopupMenuButton<String>(
                               onSelected: (action) {
                                 switch (action) {
+                                  case 'representative':
+                                    _toggleRepresentative(user);
+                                    break;
                                   case 'role':
                                     _changeRole(user);
                                     break;
@@ -380,6 +490,15 @@ class _AccountsManagementScreenState extends State<AccountsManagementScreen> {
                                 }
                               },
                               itemBuilder: (context) => [
+                                if (_repAvailable &&
+                                    user.role == AppRole.member &&
+                                    user.isActive)
+                                  PopupMenuItem(
+                                    value: 'representative',
+                                    child: Text(
+                                      'تصنيف ممثل المؤسسة أو المقاطعة',
+                                    ),
+                                  ),
                                 const PopupMenuItem(
                                   value: 'role',
                                   child: Text('تعديل الدور'),

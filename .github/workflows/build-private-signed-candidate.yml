@@ -9,6 +9,19 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci_test_only
+          POSTGRES_DB: tam_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tam_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       LC_ALL: C
       EXPECTED_PACKAGE: com.tam.mobile.tam_mobile
@@ -17,6 +30,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Test representative permissions in disposable PostgreSQL
+        run: |
+          set -e
+          container=$(docker ps --filter ancestor=postgres:16 --format '{{.ID}}' | head -1)
+          test -n "$container"
+          for file in supabase/tests/institution_representatives_fixture.sql supabase/006_institution_representatives.sql supabase/tests/institution_representatives_assertions.sql; do
+            docker exec -i "$container" psql -U postgres -d tam_ci -v ON_ERROR_STOP=1 < "$file"
+          done
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -138,7 +159,7 @@ jobs:
           sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           aapt="$(find "$sdk/build-tools" -name aapt -type f | sort -V | tail -1)"
           apksigner="$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)"
-          "$aapt" dump badging "$apk" | grep -F "package: name='$EXPECTED_PACKAGE' versionCode='12' versionName='1.4.7'"
+          "$aapt" dump badging "$apk" | grep -F "package: name='$EXPECTED_PACKAGE' versionCode='13' versionName='1.4.8'"
           java --class-path "$(dirname "$apksigner")/lib/apksigner.jar" "$RUNNER_TEMP/TamCheckIdentity.java" "$apk" "$EXPECTED_CERT"
           printf '%s\n' 'The APK signature matches build-134.'
       - name: Encrypt output for private delivery
@@ -146,11 +167,11 @@ jobs:
           set -euo pipefail
           mkdir -p private-output
           recipient=.github/tam-build/receipt-recipient.crt
-          openssl cms -encrypt -binary -aes-256-gcm -in build/app/outputs/flutter-apk/app-release.apk -outform DER -out private-output/TAM-1.4.7.apk.cms "$recipient"
+          openssl cms -encrypt -binary -aes-256-gcm -in build/app/outputs/flutter-apk/app-release.apk -outform DER -out private-output/TAM-1.4.8.apk.cms "$recipient"
       - uses: actions/upload-artifact@v4
         with:
-          name: tam-union-1.4.7-apk-encrypted
-          path: private-output/TAM-1.4.7.apk.cms
+          name: tam-union-1.4.8-apk-encrypted
+          path: private-output/TAM-1.4.8.apk.cms
           retention-days: 3
           compression-level: 0
           if-no-files-found: error
