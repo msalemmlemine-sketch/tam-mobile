@@ -85,33 +85,39 @@ class _AccountsManagementScreenState extends State<AccountsManagementScreen> {
     }
   }
 
-  Future<void> _toggleRepresentative(AppUser user) async {
+  Future<void> _toggleRepresentative(
+    AppUser user, {
+    String? selectedScope,
+  }) async {
     final account = user.cloudUserId;
-    if (account == null || user.role != AppRole.member || !_repAvailable)
+    if (account == null || user.role != AppRole.member || !user.isActive) {
+      _notify('يلزم حساب منتسب نشط مرتبط بالسحابة.');
       return;
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: const Text('ممثل المؤسسة'),
-              onTap: () => Navigator.pop(ctx, 'institution'),
+    }
+    final choice =
+        selectedScope ??
+        await showModalBottomSheet<String>(
+          context: context,
+          builder: (ctx) => SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  title: const Text('ممثل المؤسسة'),
+                  onTap: () => Navigator.pop(ctx, 'institution'),
+                ),
+                ListTile(
+                  title: const Text('ممثل المقاطعة'),
+                  onTap: () => Navigator.pop(ctx, 'district'),
+                ),
+                ListTile(
+                  title: const Text('إلغاء التمثيل'),
+                  onTap: () => Navigator.pop(ctx, 'revoke'),
+                ),
+              ],
             ),
-            ListTile(
-              title: const Text('ممثل المقاطعة'),
-              onTap: () => Navigator.pop(ctx, 'district'),
-            ),
-            if (_repAssignments.containsKey(account))
-              ListTile(
-                title: const Text('إلغاء التمثيل'),
-                onTap: () => Navigator.pop(ctx, 'revoke'),
-              ),
-          ],
-        ),
-      ),
-    );
+          ),
+        );
     if (choice == null || !mounted) return;
     final enabled = choice != 'revoke';
     final scopeName = choice == 'district' ? 'المقاطعة' : 'المؤسسة';
@@ -193,7 +199,7 @@ class _AccountsManagementScreenState extends State<AccountsManagementScreen> {
   }
 
   Future<void> _changeRole(AppUser user) async {
-    final role = await showModalBottomSheet<AppRole>(
+    final choice = await showModalBottomSheet<String>(
       context: context,
       builder: (context) => SafeArea(
         child: Column(
@@ -208,13 +214,33 @@ class _AccountsManagementScreenState extends State<AccountsManagementScreen> {
                   trailing: user.role == r
                       ? const Icon(Icons.check_rounded)
                       : null,
-                  onTap: () => Navigator.of(context).pop(r),
+                  onTap: () => Navigator.of(context).pop(r.key),
                 ),
+            if (user.role == AppRole.member && user.isActive) ...[
+              ListTile(
+                title: const Text('ممثل المؤسسة'),
+                onTap: () => Navigator.of(context).pop('institution'),
+              ),
+              ListTile(
+                title: const Text('ممثل المقاطعة'),
+                onTap: () => Navigator.of(context).pop('district'),
+              ),
+              ListTile(
+                title: const Text('إلغاء التمثيل'),
+                onTap: () => Navigator.of(context).pop('revoke'),
+              ),
+            ],
           ],
         ),
       ),
     );
-    if (role == null || role == user.role || !mounted) return;
+    if (choice == null || !mounted) return;
+    if (const {'institution', 'district', 'revoke'}.contains(choice)) {
+      await _toggleRepresentative(user, selectedScope: choice);
+      return;
+    }
+    final role = AppRoleX.fromKey(choice);
+    if (role == user.role) return;
     setState(() => _busy = true);
     try {
       await _repo.updateRole(user.id, role);
@@ -435,9 +461,9 @@ class _AccountsManagementScreenState extends State<AccountsManagementScreen> {
                     if (index == 0)
                       return const Card(
                         child: ListTile(
-                          title: Text('تصنيف ممثلي المؤسسات غير متاح حاليًا'),
+                          title: Text('تعذر تحميل تصنيفات الممثلين'),
                           subtitle: Text(
-                            'يلزم تفعيل تحديث قاعدة البيانات والاتصال بالسحابة.',
+                            'يمكن اختيار التصنيف مباشرة؛ سيؤكد الخادم الحفظ أو يعرض رسالة خطأ.',
                           ),
                         ),
                       );
@@ -490,8 +516,7 @@ class _AccountsManagementScreenState extends State<AccountsManagementScreen> {
                                 }
                               },
                               itemBuilder: (context) => [
-                                if (_repAvailable &&
-                                    user.role == AppRole.member &&
+                                if (user.role == AppRole.member &&
                                     user.isActive)
                                   PopupMenuItem(
                                     value: 'representative',

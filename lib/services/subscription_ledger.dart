@@ -39,7 +39,7 @@ DateTime firstSubscriptionMonth(Member member) {
   final explicit = DateTime.tryParse(member.joinedOn ?? '');
   // Imported/legacy members without a confirmed enrollment date start
   // in January 2026. Record creation is not evidence of late enrollment.
-  if (explicit == null || calendarDay(explicit).isBefore(baseline)) {
+  if (explicit == null || !calendarDay(explicit).isAfter(baseline)) {
     return baseline;
   }
   return DateTime(explicit.year, explicit.month + 1);

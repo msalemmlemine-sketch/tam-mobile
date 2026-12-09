@@ -101,7 +101,7 @@ void main() {
     );
     expect(
       firstSubscriptionMonth(member(joinedOn: '2026-01-01')),
-      DateTime(2026, 2),
+      DateTime(2026),
     );
     expect(
       firstSubscriptionMonth(member(joinedOn: '2026-12-08')),

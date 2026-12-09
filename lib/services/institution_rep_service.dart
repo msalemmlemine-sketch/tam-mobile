@@ -9,7 +9,8 @@ import 'subscription_ledger.dart';
 class InstitutionRepService {
   Future<Map<String, String>> assignments() async {
     PermissionService.require(Permission.manageSettings);
-    if (!CloudConfig.enabled || SupabaseService.session == null) return {};
+    if (!CloudConfig.enabled || SupabaseService.session == null)
+      throw StateError('يلزم اتصال سحابي نشط');
     final result = await SupabaseService.client.rpc(
       'list_institution_representatives',
     ) as List;
