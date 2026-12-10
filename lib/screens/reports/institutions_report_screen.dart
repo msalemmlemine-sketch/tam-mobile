@@ -1,3 +1,4 @@
+import '../../services/xlsx_report_export.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/institution.dart';
@@ -86,9 +87,10 @@ class _InstitutionsReportScreenState extends State<InstitutionsReportScreen> {
     ];
   }
 
-  Future<void> _exportCsv(List<InstitutionAnalytics> rows) async {
-    await _exportService.exportCsv(
-      fileName: 'التقرير_التحليلي_للمؤسسات.csv',
+  Future<void> _exportXlsx(List<InstitutionAnalytics> rows) async {
+    await const XlsxReportExport().share(
+          numericColumns: const {2, 3, 4, 5, 6, 7}, rightmostColumn: 1,
+      fileName: 'التقرير_التحليلي_للمؤسسات.xlsx',
       headers: _headers,
       rows: _sorted(rows).map(_rowValues).toList(),
     );
@@ -160,9 +162,9 @@ class _InstitutionsReportScreenState extends State<InstitutionsReportScreen> {
                         tooltip: 'تصدير PDF',
                       ),
                       IconButton(
-                        onPressed: rows == null ? null : () => _exportCsv(rows),
+                        onPressed: rows == null ? null : () => _exportXlsx(rows),
                         icon: const Icon(Icons.table_chart_outlined),
-                        tooltip: 'تصدير CSV',
+                        tooltip: 'تصدير Excel (.xlsx)',
                       ),
                     ],
                   );

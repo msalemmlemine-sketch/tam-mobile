@@ -1,3 +1,4 @@
+import '../../services/xlsx_report_export.dart';
 import 'package:flutter/material.dart';
 import '../members/member_name.dart';
 
@@ -116,8 +117,9 @@ class _PaymentsReportScreenState extends State<PaymentsReportScreen> {
           rightmostColumn: 1, // اسم المنتسب
         );
       } else {
-        await _exportService.exportCsv(
-          fileName: '$name.csv',
+        await const XlsxReportExport().share(
+          numericColumns: const {6, 7, 8}, rightmostColumn: 1,
+          fileName: '$name.xlsx',
           headers: _headers,
           rows: table,
           totalsRow: totals,
@@ -261,7 +263,7 @@ class _PaymentsReportScreenState extends State<PaymentsReportScreen> {
                                 icon: const Icon(Icons.picture_as_pdf_outlined),
                               ),
                               IconButton(
-                                tooltip: 'تصدير CSV',
+                                tooltip: 'تصدير Excel (.xlsx)',
                                 onPressed: rows.isEmpty || _exporting
                                     ? null
                                     : () => _export(rows, pdf: false),

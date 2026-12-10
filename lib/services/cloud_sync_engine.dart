@@ -74,10 +74,16 @@ class CloudSyncEngine {
     }
 
     final rows = await _outbox.pending(limit: maxRows);
+    final blockedPayments = <int>{};
     for (final entry in rows) {
       final id = entry['id'] as int;
       final table = entry['table_name'] as String;
       final operation = entry['operation'] as String? ?? 'upsert';
+      final localId = entry['local_row_id'] as int;
+      if (table == 'subscription_payments' && blockedPayments.contains(localId)) {
+        failed++;
+        continue;
+      }
       try {
         if (operation == 'delete') {
           final raw = entry['payload_json'] as String?;
@@ -101,6 +107,7 @@ class CloudSyncEngine {
         await _outbox.markSynced(id);
         pushed++;
       } catch (e) {
+        if (table == 'subscription_payments') blockedPayments.add(localId);
         await _outbox.markFailed(id, e.toString());
         failed++;
         if (errors.length < 6) errors.add('رفع $table: $e');

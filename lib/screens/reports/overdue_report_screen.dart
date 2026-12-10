@@ -1,3 +1,4 @@
+import '../../services/xlsx_report_export.dart';
 import 'package:flutter/material.dart';
 import '../members/member_name.dart';
 
@@ -87,8 +88,9 @@ class _OverdueReportScreenState extends State<OverdueReportScreen> {
           totalsRow: _totals(rows),
         );
       } else {
-        await _exportService.exportCsv(
-          fileName: 'تقرير_المتأخرات_$_date.csv',
+        await const XlsxReportExport().share(
+          numericColumns: const {3, 4, 5, 6, 7},
+          fileName: 'تقرير_المتأخرات_$_date.xlsx',
           headers: _headers,
           rows: _table(rows),
           totalsRow: _totals(rows),
@@ -200,7 +202,7 @@ class _OverdueReportScreenState extends State<OverdueReportScreen> {
                             IconButton(
                               icon: const Icon(Icons.table_chart_outlined),
                               onPressed: () => _export(rows, pdf: false),
-                              tooltip: 'تصدير CSV',
+                              tooltip: 'تصدير Excel (.xlsx)',
                             ),
                           ],
                         ],

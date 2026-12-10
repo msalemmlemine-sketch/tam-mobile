@@ -8,6 +8,7 @@ import '../../repositories/fund_repository.dart';
 import '../../services/export_service.dart';
 import '../../services/fund_service.dart';
 import '../../services/permission_service.dart';
+import 'office_ledger_card.dart';
 
 class FundScreen extends StatefulWidget {
   const FundScreen({super.key, this.refreshVersion = 0});
@@ -364,7 +365,9 @@ class _FundScreenState extends State<FundScreen> {
           value: '${_money(r.summary.openingBalance)} أ.م',
           subtitle: r.summary.openingIsManualOverride
               ? 'مُدخَل يدويًا'
-              : reportYear == 2026 ? 'بداية الحسابات الجديدة (الأرشيف منفصل)' : 'مرحَّل من ${reportYear - 1}',
+              : reportYear == 2026
+              ? 'بداية الحسابات الجديدة (الأرشيف منفصل)'
+              : 'مرحَّل من ${reportYear - 1}',
         ),
         ReportSummaryCard(
           title: 'حصة الجهوي المحتسبة',
@@ -391,18 +394,12 @@ class _FundScreenState extends State<FundScreen> {
               'إجمالي الاشتراكات المُحصَّلة',
               r.totalCollected.toStringAsFixed(0),
             ],
-            [
-              'دفعات مسجّلة مباشرة للتنفيذي',
-              _money(offices.directToExecutive),
-            ],
+            ['دفعات مسجّلة مباشرة للتنفيذي', _money(offices.directToExecutive)],
             [
               'الخاضع للتوزيع (جهوي/تنفيذي)',
               _money(offices.eligibleForDistribution),
             ],
-            [
-              'حصة الجهوي المحتسبة',
-              _money(offices.regionalCalculatedShare),
-            ],
+            ['حصة الجهوي المحتسبة', _money(offices.regionalCalculatedShare)],
             [
               'حصة التنفيذي المحتسبة من التوزيع',
               _money(offices.executiveCalculatedShare),
@@ -413,7 +410,7 @@ class _FundScreenState extends State<FundScreen> {
             ],
             [
               'المتبقي تحويله للتنفيذي',
-              'غير معلوم: لا يوجد سجل تحويلات بين المكتبين',
+              'راجع سجل المكتبين؛ هذا الكشف لا يشمل الحوالات',
             ],
             ['رصيد الجهوي', 'رصيد دفتري محسوب وليس رصيدًا نقديًا مؤكدًا'],
             if (!offices.hasReconciledSplit)
@@ -447,12 +444,7 @@ class _FundScreenState extends State<FundScreen> {
             title: 'تفاصيل مصاريف سنة $reportYear',
             headers: ['التاريخ', 'الفئة', 'الوصف', 'المبلغ'],
             rows: expenseRows,
-            totalsRow: [
-              '',
-              '',
-              'الإجمالي',
-              _money(r.summary.expenses),
-            ],
+            totalsRow: ['', '', 'الإجمالي', _money(r.summary.expenses)],
           ),
       ],
     );
@@ -471,7 +463,8 @@ class _FundScreenState extends State<FundScreen> {
               builder: (context, snapshot) => IconButton(
                 tooltip: 'تصدير',
                 icon: const Icon(Icons.ios_share_rounded),
-                onPressed: snapshot.connectionState == ConnectionState.done &&
+                onPressed:
+                    snapshot.connectionState == ConnectionState.done &&
                         snapshot.hasData
                     ? () => _export(snapshot.data!)
                     : null,
@@ -544,19 +537,25 @@ class _FundScreenState extends State<FundScreen> {
                   bold: true,
                 ),
                 const SizedBox(height: 6),
-                const Text(
-                  'المتبقي تحويله غير معلوم: لا يوجد سجل تحويلات بين المكتبين. '
-                  'الحصة ليست رصيدًا نقديًا أو دينًا مثبتًا.',
-                ),
+                const Text('الحصة ليست رصيدًا نقديًا أو دينًا مثبتًا.'),
               ]),
               const SizedBox(height: 12),
+              OfficeLedgerCard(
+                key: ValueKey(_year),
+                year: _year,
+                share: offices.hasReconciledSplit
+                    ? offices.executiveCalculatedShare
+                    : null,
+              ),
               _sectionCard(context, 'المكتب الجهوي', [
                 _line(
                   'الرصيد الافتتاحي',
                   s.openingBalance,
                   note: s.openingIsManualOverride
                       ? '(مُدخَل يدويًا)'
-                      : s.year == 2026 ? '(بداية جديدة؛ الأرشيف منفصل)' : '(مرحَّل من ${s.year - 1})',
+                      : s.year == 2026
+                      ? '(بداية جديدة؛ الأرشيف منفصل)'
+                      : '(مرحَّل من ${s.year - 1})',
                   onEdit: canManage ? _setOpeningBalance : null,
                 ),
                 _line('+ حصة الجهوي المحتسبة', offices.regionalCalculatedShare),
@@ -684,63 +683,58 @@ class _FundScreenState extends State<FundScreen> {
     BuildContext context,
     String title,
     List<Widget> children,
-  ) =>
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 8),
-              ...children,
-            ],
-          ),
-        ),
-      );
+  ) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          ...children,
+        ],
+      ),
+    ),
+  );
 
   Widget _monthlyHeader() => const Padding(
-        padding: EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          children: [
-            Expanded(
-              flex: 2,
-              child: Text(
-                'الشهر',
-                style:
-                    TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
-              ),
-            ),
-            Expanded(
-              flex: 3,
-              child: Text(
-                'مداخيل',
-                textAlign: TextAlign.center,
-                style:
-                    TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
-              ),
-            ),
-            Expanded(
-              flex: 3,
-              child: Text(
-                'مصاريف',
-                textAlign: TextAlign.center,
-                style:
-                    TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
-              ),
-            ),
-            Expanded(
-              flex: 3,
-              child: Text(
-                'الصافي',
-                textAlign: TextAlign.center,
-                style:
-                    TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
-              ),
-            ),
-          ],
+    padding: EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      children: [
+        Expanded(
+          flex: 2,
+          child: Text(
+            'الشهر',
+            style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
+          ),
         ),
-      );
+        Expanded(
+          flex: 3,
+          child: Text(
+            'مداخيل',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
+          ),
+        ),
+        Expanded(
+          flex: 3,
+          child: Text(
+            'مصاريف',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
+          ),
+        ),
+        Expanded(
+          flex: 3,
+          child: Text(
+            'الصافي',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _monthlyRow(
     int? month,
@@ -829,101 +823,93 @@ class _FundScreenState extends State<FundScreen> {
   }
 
   Widget _yearsTableHeader() => const Padding(
-        padding: EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          children: [
-            Expanded(
-              flex: 2,
-              child: Text(
-                'السنة',
-                style:
-                    TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
-              ),
-            ),
-            Expanded(
-              flex: 3,
-              child: Text(
-                'افتتاحي',
-                textAlign: TextAlign.center,
-                style:
-                    TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
-              ),
-            ),
-            Expanded(
-              flex: 3,
-              child: Text(
-                'مداخيل',
-                textAlign: TextAlign.center,
-                style:
-                    TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
-              ),
-            ),
-            Expanded(
-              flex: 3,
-              child: Text(
-                'مصاريف',
-                textAlign: TextAlign.center,
-                style:
-                    TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
-              ),
-            ),
-            Expanded(
-              flex: 3,
-              child: Text(
-                'ختامي',
-                textAlign: TextAlign.center,
-                style:
-                    TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
-              ),
-            ),
-          ],
+    padding: EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      children: [
+        Expanded(
+          flex: 2,
+          child: Text(
+            'السنة',
+            style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
+          ),
         ),
-      );
+        Expanded(
+          flex: 3,
+          child: Text(
+            'افتتاحي',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
+          ),
+        ),
+        Expanded(
+          flex: 3,
+          child: Text(
+            'مداخيل',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
+          ),
+        ),
+        Expanded(
+          flex: 3,
+          child: Text(
+            'مصاريف',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
+          ),
+        ),
+        Expanded(
+          flex: 3,
+          child: Text(
+            'ختامي',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _yearsRow(FundYearSummary y, {bool highlighted = false}) => Container(
-        color: highlighted ? Colors.teal.withValues(alpha: 0.08) : null,
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(
-          children: [
-            Expanded(
-              flex: 2,
-              child: Text(
-                '${y.year}',
-                style:
-                    TextStyle(fontWeight: highlighted ? FontWeight.bold : null),
-              ),
-            ),
-            Expanded(
-              flex: 3,
-              child: Text(
-                y.openingBalance.toStringAsFixed(0),
-                textAlign: TextAlign.center,
-              ),
-            ),
-            Expanded(
-              flex: 3,
-              child: Text(y.income.toStringAsFixed(0),
-                  textAlign: TextAlign.center),
-            ),
-            Expanded(
-              flex: 3,
-              child: Text(
-                y.expenses.toStringAsFixed(0),
-                textAlign: TextAlign.center,
-              ),
-            ),
-            Expanded(
-              flex: 3,
-              child: Text(
-                y.closingBalance.toStringAsFixed(0),
-                textAlign: TextAlign.center,
-                style:
-                    TextStyle(fontWeight: highlighted ? FontWeight.bold : null),
-              ),
-            ),
-          ],
+    color: highlighted ? Colors.teal.withValues(alpha: 0.08) : null,
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(
+      children: [
+        Expanded(
+          flex: 2,
+          child: Text(
+            '${y.year}',
+            style: TextStyle(fontWeight: highlighted ? FontWeight.bold : null),
+          ),
         ),
-      );
+        Expanded(
+          flex: 3,
+          child: Text(
+            y.openingBalance.toStringAsFixed(0),
+            textAlign: TextAlign.center,
+          ),
+        ),
+        Expanded(
+          flex: 3,
+          child: Text(y.income.toStringAsFixed(0), textAlign: TextAlign.center),
+        ),
+        Expanded(
+          flex: 3,
+          child: Text(
+            y.expenses.toStringAsFixed(0),
+            textAlign: TextAlign.center,
+          ),
+        ),
+        Expanded(
+          flex: 3,
+          child: Text(
+            y.closingBalance.toStringAsFixed(0),
+            textAlign: TextAlign.center,
+            style: TextStyle(fontWeight: highlighted ? FontWeight.bold : null),
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _line(
     String label,
@@ -931,51 +917,50 @@ class _FundScreenState extends State<FundScreen> {
     String? note,
     bool bold = false,
     VoidCallback? onEdit,
-  }) =>
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    label,
-                    style: TextStyle(fontWeight: bold ? FontWeight.bold : null),
-                  ),
-                  if (note != null) ...[
-                    const SizedBox(width: 6),
-                    Text(
-                      note,
-                      style: const TextStyle(fontSize: 11, color: Colors.grey),
-                    ),
-                  ],
-                  if (onEdit != null) ...[
-                    const SizedBox(width: 2),
-                    InkWell(
-                      onTap: onEdit,
-                      borderRadius: BorderRadius.circular(20),
-                      child: const Padding(
-                        padding: EdgeInsets.all(4),
-                        child: Icon(
-                          Icons.edit_outlined,
-                          size: 15,
-                          color: Colors.grey,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Expanded(
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                label,
+                style: TextStyle(fontWeight: bold ? FontWeight.bold : null),
               ),
-            ),
-            const SizedBox(width: 10),
-            Text(
-              '${_money(value)} أوقية',
-              style: TextStyle(fontWeight: bold ? FontWeight.bold : null),
-            ),
-          ],
+              if (note != null) ...[
+                const SizedBox(width: 6),
+                Text(
+                  note,
+                  style: const TextStyle(fontSize: 11, color: Colors.grey),
+                ),
+              ],
+              if (onEdit != null) ...[
+                const SizedBox(width: 2),
+                InkWell(
+                  onTap: onEdit,
+                  borderRadius: BorderRadius.circular(20),
+                  child: const Padding(
+                    padding: EdgeInsets.all(4),
+                    child: Icon(
+                      Icons.edit_outlined,
+                      size: 15,
+                      color: Colors.grey,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
-      );
+        const SizedBox(width: 10),
+        Text(
+          '${_money(value)} أوقية',
+          style: TextStyle(fontWeight: bold ? FontWeight.bold : null),
+        ),
+      ],
+    ),
+  );
 }

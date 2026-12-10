@@ -6,6 +6,8 @@ import '../repositories/district_repository.dart';
 import '../repositories/institution_repository.dart';
 import '../repositories/member_repository.dart';
 import 'permission_service.dart';
+import 'cloud_config.dart';
+import 'supabase_service.dart';
 import 'subscription_ledger.dart';
 
 class MemberDebtRow {
@@ -87,9 +89,24 @@ class ReportService {
     return _buildLedger(member, asOf, await _ledgerInputs(asOf, memberId: id));
   }
 
+  // The same reviewed policy backs the scoped representative snapshot.
+  // Keep the SQLite ledger usable while disconnected or before rollout.
+  Future<Map<String, dynamic>?> _cloudPolicy(int year) async {
+    if (!CloudConfig.enabled || SupabaseService.session == null) return null;
+    try {
+      final answer = await SupabaseService.client
+          .rpc('tam_ledger_inputs', params: {'until_year': year})
+          .timeout(const Duration(seconds: 3));
+      return answer == null ? null : Map<String, dynamic>.from(answer as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<_LedgerInputs> _ledgerInputs(DateTime asOf, {int? memberId}) async {
     final db = await AppDatabase.instance.database;
     final ref = calendarDay(asOf);
+    final cloudPolicy = await _cloudPolicy(ref.year);
     // The transaction keeps all receipt, rate and allocation reads on the
     // same snapshot if a cloud refresh runs concurrently.
     return db.transaction((txn) async {
@@ -101,14 +118,16 @@ class ReportService {
         limit: 1,
       );
       final fallback = config.isEmpty
-          ? 100
-          : (num.tryParse(config.single['setting_value'].toString()) ?? 100)
-                .round();
+          ? defaultMonthlySubscription
+          : ledgerUnits(
+              num.tryParse(config.single['setting_value'].toString()) ??
+                  defaultMonthlySubscription,
+            );
       final rates = <int, int>{
         for (final row in await txn.query(
           'subscription_rates',
           where: 'due_year >= ? AND due_year <= ?',
-          whereArgs: [2026, ref.year],
+          whereArgs: [subscriptionBaselineYear, ref.year],
         ))
           periodKey(row['due_year'] as int, row['due_month'] as int):
               ledgerUnits(row['amount']),
@@ -120,12 +139,35 @@ class ReportService {
         where: memberId == null
             ? 'due_year >= ? AND due_year <= ?'
             : 'due_year >= ? AND due_year <= ? AND member_id = ?',
-        whereArgs: [2026, ref.year, if (memberId != null) memberId],
+        whereArgs: [
+          subscriptionBaselineYear,
+          ref.year,
+          if (memberId != null) memberId,
+        ],
       )) {
         final key = periodKey(row['due_year'] as int, row['due_month'] as int);
         (dues[row['member_id'] as int] ??= {})[key] = ledgerUnits(
           row['amount'],
         );
+      }
+      if (cloudPolicy != null) {
+        rates
+          ..clear()
+          ..addAll(readSubscriptionPeriodAmounts(cloudPolicy['rates']));
+        dues.clear();
+        final members = await txn.query(
+          'members',
+          columns: ['id', 'sync_uuid'],
+          where: memberId == null ? null : 'id=?',
+          whereArgs: memberId == null ? null : [memberId],
+        );
+        final ids = {for (final m in members) m['sync_uuid']: m['id'] as int};
+        for (final row in cloudPolicy['booked_dues'] as List) {
+          final id = ids[row['member_sync_uuid']];
+          if (id != null) {
+            (dues[id] ??= {}).addAll(readSubscriptionPeriodAmounts([row]));
+          }
+        }
       }
       final received = <int, int>{};
       final receiptsByYear = <int, Map<int, int>>{};
@@ -146,11 +188,13 @@ class ReportService {
         whereArgs: memberId == null ? null : [memberId],
       )) {
         final payment = SubscriptionPayment.fromMap(raw);
-        if (payment.paymentYear < 2026 || ledgerReceiptDate(payment).isAfter(ref)) continue;
+        if (!countsInSubscriptionLedger(payment, ref)) continue;
         final id = payment.memberId!;
         final amount = ledgerUnits(payment.subscriptionAmount);
         (receiptsByYear[id] ??= {}).update(
-          payment.paymentYear, (n) => n + amount, ifAbsent: () => amount,
+          payment.paymentYear,
+          (n) => n + amount,
+          ifAbsent: () => amount,
         );
         received.update(
           id,
@@ -160,7 +204,9 @@ class ReportService {
       }
       return (
         rates: rates,
-        fallback: fallback,
+        fallback: cloudPolicy == null
+            ? fallback
+            : ledgerUnits(cloudPolicy['monthly_rate']),
         dues: dues,
         received: received,
         receiptsByYear: receiptsByYear,

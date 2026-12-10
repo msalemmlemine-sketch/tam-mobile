@@ -76,22 +76,14 @@ class CloudService {
     }
 
     if (table == 'subscription_payments') {
+      final rawBase = payload.remove('_payment_base');
+      if (rawBase is Map) {
+        payload['_payment_base'] = Map<String, Object?>.from(rawBase);
+      }
       payload['direct_to_executive'] =
           payload['direct_to_executive'] == true ||
           payload['direct_to_executive'] == 1;
-      // Older servers need not know about tombstone columns for ordinary adds.
-      if (payload['voided_at'] != null) {
-        await _client.rpc(
-          'void_subscription_payment',
-          params: {
-            'payment_sync_uuid': payload['sync_uuid'],
-            'reason': payload['void_reason'],
-          },
-        );
-        return;
-      }
-      payload.remove('voided_at');
-      payload.remove('void_reason');
+
     }
     final fkMap = _foreignKeys[table];
     if (fkMap != null) {
@@ -115,7 +107,57 @@ class CloudService {
       }
     }
 
+    if (table == 'subscription_payments') {
+      await _pushPayment(payload);
+      return;
+    }
     await _client.from(table).upsert(payload, onConflict: 'sync_uuid');
+  }
+
+  Future<void> _pushPayment(Map<String, Object?> payload) async {
+    final rawBase = payload.remove('_payment_base');
+    final uuid = payload['sync_uuid']!;
+    final query = _client.from('subscription_payments');
+    final remote = await query.select().eq('sync_uuid', uuid).maybeSingle();
+    final cancelling = payload['voided_at'] != null;
+    if (remote == null) {
+      if (cancelling || rawBase != null) throw const PaymentSyncConflict();
+      // Insert, not upsert: a concurrent insert may succeed first. On retry,
+      // the same UUID and values are recognized instead of replayed.
+      payload.remove('voided_at');
+      payload.remove('void_reason');
+      await query.insert(payload);
+      return;
+    }
+    if (remote['voided_at'] != null) {
+      if (cancelling && remote['void_reason'] == payload['void_reason']) return;
+      throw const PaymentSyncConflict();
+    }
+    if (!cancelling && samePaymentBusinessState(payload, remote)) return;
+    if (rawBase is! Map<String, Object?>) throw const PaymentSyncConflict();
+    final base = Map<String, Object?>.of(rawBase);
+    final localParentId = base['member_id'];
+    if (localParentId is int) {
+      final parentUuid = await _localSyncUuid('members', localParentId);
+      if (parentUuid == null) throw const PaymentSyncConflict();
+      base['member_id'] = await _remoteIdBySyncUuid('members', parentUuid);
+      if (base['member_id'] == null) throw const PaymentSyncConflict();
+    }
+    if (!samePaymentBusinessState(base, remote)) throw const PaymentSyncConflict();
+    final revision = remote['updated_at'];
+    if (revision is! String) throw const PaymentSyncConflict();
+    if (cancelling) {
+      final changed = await _client.rpc('void_subscription_payment_if_current',
+        params: {'payment_sync_uuid': uuid, 'reason': payload['void_reason'],
+                 'expected_updated_at': revision});
+      if (changed != true) throw const PaymentSyncConflict();
+      return;
+    }
+    payload.remove('voided_at');
+    payload.remove('void_reason');
+    final changed = await query.update(payload).eq('sync_uuid', uuid)
+        .eq('updated_at', revision).select('id').maybeSingle();
+    if (changed == null) throw const PaymentSyncConflict();
   }
 
   Future<List<Map<String, dynamic>>> fetchAll(String table) async {
@@ -509,4 +551,26 @@ class CloudService {
     }
     return skipped;
   }
+}
+
+
+class PaymentSyncConflict implements Exception {
+  const PaymentSyncConflict();
+  @override
+  String toString() =>
+      'تعارض دفعة: النسخة السحابية مختلفة أو لم يعد السجل متاحًا. '
+      'حُفظت العملية محليًا ولم يُستبدل السجل السحابي. راجع مسؤول المالية.';
+}
+
+bool samePaymentBusinessState(Map<String, Object?> a, Map<String, Object?> b) {
+  const keys = ['member_id', 'member_name', 'financial_guide', 'card_no',
+    'payment_year', 'payment_month', 'payment_date', 'subscription_amount',
+    'card_fee', 'total_amount', 'payment_method', 'payment_reference',
+    'direct_to_executive', 'notes'];
+  Object? normalize(String key, Object? value) {
+    if (key == 'direct_to_executive') return value == true || value == 1;
+    if (key == 'payment_method') return value ?? 'cash';
+    return value;
+  }
+  return keys.every((key) => normalize(key, a[key]) == normalize(key, b[key]));
 }

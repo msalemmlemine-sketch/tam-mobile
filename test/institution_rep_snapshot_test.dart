@@ -51,4 +51,30 @@ void main() {
       50,
     );
   });
+  test(
+    'Snapshot applies explicit period rates and member dues before fallback',
+    () {
+      final snapshot = InstitutionRepSnapshot.fromJson({
+        'institution': 'A',
+        'as_of': '2026-03-14',
+        'monthly_rate': 120,
+        'rates': [
+          {'due_year': 2026, 'due_month': 2, 'amount': 175},
+        ],
+        'members': [
+          {
+            'name': 'Legacy',
+            'membership_status': 'active',
+            'payments': [],
+            'booked_dues': [
+              {'due_year': 2026, 'due_month': 2, 'amount': 240},
+            ],
+          },
+          {'name': 'Regular', 'membership_status': 'active', 'payments': []},
+        ],
+      });
+      expect(snapshot.members.first.ledger.remaining, 480);
+      expect(snapshot.members.last.ledger.remaining, 415);
+    },
+  );
 }

@@ -35,7 +35,7 @@ DateTime ledgerReceiptDate(SubscriptionPayment payment) {
 }
 
 DateTime firstSubscriptionMonth(Member member) {
-  final baseline = DateTime(2026);
+  final baseline = DateTime(subscriptionBaselineYear);
   final explicit = DateTime.tryParse(member.joinedOn ?? '');
   // Imported/legacy members without a confirmed enrollment date start
   // in January 2026. Record creation is not evidence of late enrollment.
@@ -103,7 +103,7 @@ class SubscriptionLedger {
     final months = <SubscriptionMonth>[];
     final balances = <int, int>{
       for (final entry in (receiptsByYear ?? <int, int>{}).entries)
-        if (entry.key >= 2026) entry.key: entry.value,
+        if (entry.key >= subscriptionBaselineYear) entry.key: entry.value,
     };
     var month = start;
     while (!month.isAfter(end)) {
@@ -136,13 +136,33 @@ class SubscriptionLedger {
       received: receiptsByYear == null
           ? received
           : receiptsByYear.entries
-                .where((entry) => entry.key >= 2026)
+                .where((entry) => entry.key >= subscriptionBaselineYear)
                 .fold(0, (sum, entry) => sum + entry.value),
       unallocated: receiptsByYear == null
           ? received - allocatedAcrossAllPeriods
           : balances.values.fold(0, (sum, amount) => sum + amount),
     );
   }
+}
+
+const int subscriptionBaselineYear = 2026;
+const int defaultMonthlySubscription = 100;
+
+bool countsInSubscriptionLedger(SubscriptionPayment payment, DateTime asOf) =>
+    payment.paymentYear >= subscriptionBaselineYear &&
+    !ledgerReceiptDate(payment).isAfter(calendarDay(asOf));
+
+Map<int, int> readSubscriptionPeriodAmounts(Object? rows) {
+  if (rows == null) return {};
+  return {
+    for (final row in rows as List)
+      periodKey(
+        (row['due_year'] as num).toInt(),
+        (row['due_month'] as num).toInt(),
+      ): ledgerUnits(
+        row['amount'],
+      ),
+  };
 }
 
 int ledgerUnits(Object? value) =>

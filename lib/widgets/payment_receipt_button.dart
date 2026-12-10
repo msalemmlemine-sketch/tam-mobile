@@ -7,9 +7,11 @@ import '../services/export_service.dart';
 import '../services/payment_receipt_service.dart';
 
 void openPaymentReceipt(BuildContext context, int paymentId) {
-  Navigator.of(context).push<void>(MaterialPageRoute(
-    builder: (_) => _PaymentReceiptScreen(paymentId: paymentId),
-  ));
+  Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => _PaymentReceiptScreen(paymentId: paymentId),
+    ),
+  );
 }
 
 class PaymentReceiptButton extends StatelessWidget {
@@ -18,12 +20,12 @@ class PaymentReceiptButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => IconButton(
-        tooltip: 'وصل دفع PDF',
-        icon: const Icon(Icons.receipt_long_outlined),
-        onPressed: paymentId == null
-            ? null
-            : () => openPaymentReceipt(context, paymentId!),
-      );
+    tooltip: 'وصل دفع PDF',
+    icon: const Icon(Icons.receipt_long_outlined),
+    onPressed: paymentId == null
+        ? null
+        : () => openPaymentReceipt(context, paymentId!),
+  );
 }
 
 class _PaymentReceiptScreen extends StatefulWidget {
@@ -51,23 +53,28 @@ class _PaymentReceiptScreenState extends State<_PaymentReceiptScreen> {
     setState(() => _busy = true);
     try {
       // Recheck the receipt immediately before any export.
-      final current = await _receipts.load(widget.paymentId);
+      final current = await _receipts.load(widget.paymentId, issue: true);
       final pdf = await _pdf.paymentReceiptPdf(current);
       if (!mounted) return;
       setState(() => _receipt = Future.value(current));
       if (print) {
         await Printing.layoutPdf(
-            name: current.fileName,
-            format: PdfPageFormat.a5,
-            onLayout: (_) async => pdf);
+          name: current.fileName,
+          format: PdfPageFormat.a5,
+          onLayout: (_) async => pdf,
+        );
       } else {
         await Printing.sharePdf(bytes: pdf, filename: current.fileName);
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('تعذّر إخراج الوصل. تحقّق من الدفعة أو جرّب مرة أخرى.'),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'تعذّر إخراج الوصل. تحقّق من الدفعة أو جرّب مرة أخرى.',
+            ),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -76,74 +83,80 @@ class _PaymentReceiptScreenState extends State<_PaymentReceiptScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('وصل دفع')),
-        body: FutureBuilder<PaymentReceipt>(
-          future: _receipt,
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return Center(
-                child: TextButton(
-                  onPressed: () => setState(
-                      () => _receipt = _receipts.load(widget.paymentId)),
-                  child: const Text(
-                      'الدفعة غير متاحة أو لا تملك صلاحية عرضها. أعد المحاولة.'),
-                ),
-              );
-            }
-            if (!snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final receipt = snapshot.data!;
-            final payment = receipt.payment;
-            final theme = Theme.of(context);
-            return ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(receipt.memberName,
-                            style: theme.textTheme.titleLarge),
-                        const SizedBox(height: 6),
-                        Text(
-                            'تاريخ الدفعة: ${payment.paymentDate ?? 'غير مسجل'}'),
-                        Text(
-                            'طريقة الدفع: ${PaymentMethod.labelOf(payment.paymentMethod)}'),
-                        Text(
-                            'إجمالي الدفعة: ${PaymentReceipt.amount(payment.totalAmount)}'),
-                        const Divider(height: 24),
-                        Text(receipt.debtMessage,
-                            style: theme.textTheme.titleMedium),
-                        const SizedBox(height: 6),
-                        Text(
-                            'الرصيد بحسب سجل الاشتراكات المتاح حتى ${receipt.dateLabel}.'),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 8,
+    appBar: AppBar(title: const Text('وصل دفع')),
+    body: FutureBuilder<PaymentReceipt>(
+      future: _receipt,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(
+            child: TextButton(
+              onPressed: () =>
+                  setState(() => _receipt = _receipts.load(widget.paymentId)),
+              child: const Text(
+                'الدفعة غير متاحة أو لا تملك صلاحية عرضها. أعد المحاولة.',
+              ),
+            ),
+          );
+        }
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final receipt = snapshot.data!;
+        final payment = receipt.payment;
+        final theme = Theme.of(context);
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    FilledButton.icon(
-                      onPressed: _busy ? null : () => _output(print: false),
-                      icon: const Icon(Icons.picture_as_pdf_outlined),
-                      label: const Text('حفظ أو مشاركة PDF'),
+                    Text(receipt.memberName, style: theme.textTheme.titleLarge),
+                    const SizedBox(height: 6),
+                    Text('تاريخ الدفعة: ${payment.paymentDate ?? 'غير مسجل'}'),
+                    Text(
+                      'طريقة الدفع: ${PaymentMethod.labelOf(payment.paymentMethod)}',
                     ),
-                    OutlinedButton.icon(
-                      onPressed: _busy ? null : () => _output(print: true),
-                      icon: const Icon(Icons.print_outlined),
-                      label: const Text('طباعة الوصل'),
+                    Text(
+                      'إجمالي الدفعة: ${PaymentReceipt.amount(payment.totalAmount)}',
+                    ),
+                    const Divider(height: 24),
+                    if (receipt.provisional)
+                      const Text('معاينة مؤقتة حتى اعتماد الوصل.'),
+                    Text(
+                      receipt.debtMessage,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'الرصيد بحسب سجل الاشتراكات المتاح حتى ${receipt.dateLabel}.',
                     ),
                   ],
                 ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: _busy ? null : () => _output(print: false),
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  label: const Text('حفظ أو مشاركة PDF'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _output(print: true),
+                  icon: const Icon(Icons.print_outlined),
+                  label: const Text('طباعة الوصل'),
+                ),
               ],
-            );
-          },
-        ),
-      );
+            ),
+          ],
+        );
+      },
+    ),
+  );
 }

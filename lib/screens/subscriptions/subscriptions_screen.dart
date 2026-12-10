@@ -33,23 +33,26 @@ Future<SavedPayment?> openPaymentEntry(BuildContext context, {int? year}) {
 void showSavedPaymentReceipt(BuildContext context, SavedPayment saved) {
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
-  messenger.showSnackBar(SnackBar(
-    content: const Text('حُفظت الدفعة. يمكنك عرض وصلها الآن.'),
-    action: SnackBarAction(
-      label: 'عرض الوصل',
-      onPressed: () {
-        if (context.mounted) openPaymentReceipt(context, saved.id);
-      },
+  messenger.showSnackBar(
+    SnackBar(
+      content: const Text('حُفظت الدفعة. يمكنك عرض وصلها الآن.'),
+      action: SnackBarAction(
+        label: 'عرض الوصل',
+        onPressed: () {
+          if (context.mounted) openPaymentReceipt(context, saved.id);
+        },
+      ),
     ),
-  ));
+  );
 }
 
 class SubscriptionsScreen extends StatefulWidget {
-  const SubscriptionsScreen(
-      {super.key,
-      this.receiptSearch = false,
-      this.recent = false,
-      this.refreshVersion = 0});
+  const SubscriptionsScreen({
+    super.key,
+    this.receiptSearch = false,
+    this.recent = false,
+    this.refreshVersion = 0,
+  });
   final bool receiptSearch;
   final bool recent;
   final int refreshVersion;
@@ -124,8 +127,10 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       });
 
   Future<void> _add() async {
-    final saved =
-        await openPaymentEntry(context, year: _allYears ? null : _year);
+    final saved = await openPaymentEntry(
+      context,
+      year: _allYears ? null : _year,
+    );
     if (saved == null || !mounted) return;
     setState(() {
       _year = saved.year;
@@ -152,21 +157,24 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, refresh) => AlertDialog(
-          title: const Text('حذف الدفعة من الحسابات؟'),
+          title: const Text('إلغاء الدفعة من الحسابات؟'),
           content: TextField(
             maxLength: 250,
             onChanged: (value) => refresh(() => note = value),
-            decoration:
-                const InputDecoration(labelText: 'سبب الحذف (إلزامي)'),
+            decoration: const InputDecoration(
+              labelText: 'سبب الإلغاء (إلزامي)',
+            ),
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx), child: const Text('رجوع')),
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('رجوع'),
+            ),
             FilledButton(
               onPressed: note.trim().isEmpty
                   ? null
                   : () => Navigator.pop(ctx, note.trim()),
-              child: const Text('تأكيد الحذف'),
+              child: const Text('تأكيد الإلغاء'),
             ),
           ],
         ),
@@ -179,31 +187,49 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       await _refresh();
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
-      messenger.showSnackBar(SnackBar(content: Text(count == 0
-          ? 'الدفعة ملغاة بالفعل.'
-          : CloudConfig.enabled
-              ? 'أُزيلت الدفعة من الحسابات المحلية؛ جارٍ المزامنة.'
-              : 'أُزيلت الدفعة من الحسابات مع حفظ سجل التدقيق.')));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            count == 0
+                ? 'الدفعة ملغاة بالفعل.'
+                : CloudConfig.enabled
+                    ? 'أُزيلت الدفعة من الحسابات المحلية؛ جارٍ المزامنة.'
+                    : 'أُزيلت الدفعة من الحسابات مع حفظ سجل التدقيق.',
+          ),
+        ),
+      );
       if (CloudConfig.enabled) {
         try {
           await CloudSyncEngine().pushPending();
           final pending = await const SyncOutbox().hasPendingPayment(id);
           if (mounted) {
-            messenger.showSnackBar(SnackBar(content: Text(pending
-                ? 'الحذف محفوظ محليًا. لم يتأكد من السحابة بعد؛ راجع حالة المزامنة.'
-                : 'تمت مزامنة حذف الدفعة.')));
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(
+                  pending
+                      ? 'الإلغاء محفوظ محليًا. لم يتأكد من السحابة بعد؛ راجع حالة المزامنة.'
+                      : 'تمت مزامنة إلغاء الدفعة.',
+                ),
+              ),
+            );
             await _refresh();
           }
         } catch (_) {
-          if (mounted) messenger.showSnackBar(const SnackBar(
-              content: Text('الحذف محفوظ محليًا، والمزامنة معلقة.')));
+          if (mounted)
+            messenger.showSnackBar(
+              const SnackBar(
+                content: Text('الإلغاء محفوظ محليًا، والمزامنة معلقة.'),
+              ),
+            );
         }
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('لم تُلغَ الدفعة. تحقق من الصلاحية وأعد المحاولة.'),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('لم تُلغَ الدفعة. تحقق من الصلاحية وأعد المحاولة.'),
+          ),
+        );
       }
     }
   }
@@ -223,7 +249,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-            widget.receiptSearch ? 'البحث عن وصل دفع' : 'الدفعات والاشتراكات'),
+          widget.receiptSearch ? 'البحث عن وصل دفع' : 'الدفعات والاشتراكات',
+        ),
         actions: [
           IconButton(
             onPressed: _refresh,
@@ -236,7 +263,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
           ? FloatingActionButton.extended(
               onPressed: _add,
               icon: const Icon(Icons.add),
-              label: const Text('تسجيل دفعة'))
+              label: const Text('تسجيل دفعة'),
+            )
           : null,
       body: Column(
         children: [
@@ -324,32 +352,41 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                         Padding(
                           padding: const EdgeInsets.all(24),
                           child: Center(
-                            child: Text(_query.text.trim().isNotEmpty
-                                ? 'لا توجد دفعات تطابق البحث. جرّب اسمًا آخر أو اختر كل السنوات.'
-                                : 'لا توجد دفعات مسجّلة في هذا النطاق.'),
+                            child: Text(
+                              _query.text.trim().isNotEmpty
+                                  ? 'لا توجد دفعات تطابق البحث. جرّب اسمًا آخر أو اختر كل السنوات.'
+                                  : 'لا توجد دفعات مسجّلة في هذا النطاق.',
+                            ),
                           ),
                         ),
                       ],
                     ),
                   );
                 }
-                final total =
-                    payments.fold<double>(0, (sum, p) => sum + p.totalAmount);
+                final total = payments.fold<double>(
+                  0,
+                  (sum, p) => sum + p.totalAmount,
+                );
                 return Column(
                   children: [
                     Padding(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 6),
+                        horizontal: 16,
+                        vertical: 6,
+                      ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Flexible(
-                            child: Text(_allYears && _query.text.trim().isEmpty
-                                ? 'أحدث ${payments.length} دفعة'
-                                : '${payments.length} دفعة معروضة'),
+                            child: Text(
+                              _allYears && _query.text.trim().isEmpty
+                                  ? 'أحدث ${payments.length} دفعة'
+                                  : '${payments.length} دفعة معروضة',
+                            ),
                           ),
                           Text(
-                              'مجموع المعروض: ${PaymentReceipt.amount(total)}'),
+                            'مجموع المعروض: ${PaymentReceipt.amount(total)}',
+                          ),
                         ],
                       ),
                     ),
@@ -373,12 +410,14 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                                       itemBuilder: (_) => [
                                         if (canEdit)
                                           const PopupMenuItem(
-                                              value: 'edit',
-                                              child: Text('تعديل/تصحيح')),
+                                            value: 'edit',
+                                            child: Text('تعديل/تصحيح'),
+                                          ),
                                         if (canDelete)
                                           const PopupMenuItem(
-                                              value: 'void',
-                                              child: Text('حذف الدفعة (موثّق)')),
+                                            value: 'void',
+                                            child: Text('إلغاء الدفعة (موثّق)'),
+                                          ),
                                       ],
                                     ),
                             );
@@ -418,8 +457,9 @@ class PaymentOperationTile extends StatelessWidget {
     final date = p.paymentDate;
     final guide = p.financialGuide?.trim();
     final reference = p.paymentReference?.trim();
-    final labelStyle =
-        theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+    final labelStyle = theme.textTheme.bodySmall?.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Card(
@@ -434,26 +474,34 @@ class PaymentOperationTile extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(name,
-                          textAlign: TextAlign.right,
-                          style: theme.textTheme.titleMedium),
+                      Text(
+                        name,
+                        textAlign: TextAlign.right,
+                        style: theme.textTheme.titleMedium,
+                      ),
                       const SizedBox(height: 3),
-                      Text(amount,
-                          textAlign: TextAlign.right,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: scheme.primary,
-                            fontWeight: FontWeight.w800,
-                          )),
+                      Text(
+                        amount,
+                        textAlign: TextAlign.right,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.primary,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                       Wrap(
                         spacing: 8,
                         runSpacing: 2,
                         children: [
-                          Text(PaymentMethod.labelOf(p.paymentMethod),
-                              style: labelStyle),
+                          Text(
+                            PaymentMethod.labelOf(p.paymentMethod),
+                            style: labelStyle,
+                          ),
                           if (date != null)
-                            Text(date,
-                                textDirection: TextDirection.ltr,
-                                style: labelStyle)
+                            Text(
+                              date,
+                              textDirection: TextDirection.ltr,
+                              style: labelStyle,
+                            )
                           else
                             Text('تاريخ غير مسجل', style: labelStyle),
                         ],
@@ -461,10 +509,12 @@ class PaymentOperationTile extends StatelessWidget {
                       if (guide != null && guide.isNotEmpty)
                         Text('الدليل: \u2066$guide\u2069', style: labelStyle),
                       if (reference != null && reference.isNotEmpty)
-                        Text('المرجع: $reference',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: labelStyle),
+                        Text(
+                          'المرجع: $reference',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: labelStyle,
+                        ),
                     ],
                   ),
                 ),
@@ -521,7 +571,8 @@ class _PaymentEntryScreenState extends State<PaymentEntryScreen> {
 
   bool get _editing => widget.payment != null;
   bool get _canSave => PermissionService.can(
-      _editing ? Permission.editPayments : Permission.addPayments);
+        _editing ? Permission.editPayments : Permission.addPayments,
+      );
 
   String _digits(String value) =>
       value.replaceAllMapped(RegExp(r'[٠-٩۰-۹]'), (match) {
@@ -594,8 +645,10 @@ class _PaymentEntryScreenState extends State<PaymentEntryScreen> {
       _searching = query.length >= 2;
     });
     if (query.length < 2) return;
-    _debounce =
-        Timer(const Duration(milliseconds: 200), () => _search(query, request));
+    _debounce = Timer(
+      const Duration(milliseconds: 200),
+      () => _search(query, request),
+    );
   }
 
   Future<void> _search(String query, int request) async {
@@ -641,7 +694,8 @@ class _PaymentEntryScreenState extends State<PaymentEntryScreen> {
     final member = _selectedMember;
     if (member == null || !_editing && member.id == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('اختر المنتسب من نتائج البحث أولًا.')));
+        const SnackBar(content: Text('اختر المنتسب من نتائج البحث أولًا.')),
+      );
       return;
     }
     if (!_formKey.currentState!.validate()) return;
@@ -653,9 +707,11 @@ class _PaymentEntryScreenState extends State<PaymentEntryScreen> {
         subAmount <= 0 ||
         cardFee == null ||
         !(subAmount + cardFee).isFinite) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('راجع مبلغ الاشتراك ورسم البطاقة في التفاصيل.'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('راجع مبلغ الاشتراك ورسم البطاقة في التفاصيل.'),
+        ),
+      );
       return;
     }
     final now = DateTime.now().toIso8601String();
@@ -696,11 +752,15 @@ class _PaymentEntryScreenState extends State<PaymentEntryScreen> {
         savedId = await _subRepo.recordPayment(p);
       }
       if (mounted) Navigator.pop(context, SavedPayment(savedId, p.paymentYear));
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('تعذّر حفظ الدفعة. تحقق من البيانات والصلاحية.'),
-        ));
+        final message = error is StateError &&
+                error.message == 'ألغِ الدفعة الصادر وصلها ثم سجّل التصحيح.'
+            ? error.message
+            : 'تعذّر حفظ الدفعة. تحقق من البيانات والصلاحية.';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(message)),
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -724,157 +784,173 @@ class _PaymentEntryScreenState extends State<PaymentEntryScreen> {
           ? const Center(child: Text('لا تملك صلاحية حفظ الدفعات.'))
           : Form(
               key: _formKey,
-              child: ListView(padding: const EdgeInsets.all(16), children: [
-                TextField(
-                  key: const ValueKey('payer-search'),
-                  controller: _searchCtrl,
-                  onChanged: _searchChanged,
-                  autofocus: !_editing,
-                  readOnly: _editing || _saving,
-                  decoration: InputDecoration(
-                    labelText: 'المنتسب: الاسم أو الدليل أو البطاقة',
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: _selectedMember == null
-                        ? null
-                        : const Icon(Icons.check),
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  TextField(
+                    key: const ValueKey('payer-search'),
+                    controller: _searchCtrl,
+                    onChanged: _searchChanged,
+                    autofocus: !_editing,
+                    readOnly: _editing || _saving,
+                    decoration: InputDecoration(
+                      labelText: 'المنتسب: الاسم أو الدليل أو البطاقة',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: _selectedMember == null
+                          ? null
+                          : const Icon(Icons.check),
+                    ),
                   ),
-                ),
-                if (_searching) const LinearProgressIndicator(),
-                if (_lookupMessage != null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(_lookupMessage!),
-                  ),
-                for (final member in _suggestions)
-                  ListTile(
-                    title: Text(member.name,
+                  if (_searching) const LinearProgressIndicator(),
+                  if (_lookupMessage != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(_lookupMessage!),
+                    ),
+                  for (final member in _suggestions)
+                    ListTile(
+                      title: Text(
+                        member.name,
                         textDirection: TextDirection.rtl,
-                        textAlign: TextAlign.right),
-                    subtitle: Text([
-                      if (member.guide?.isNotEmpty == true)
-                        'الدليل: ${member.guide}',
-                      if (member.cardNo?.isNotEmpty == true)
-                        'البطاقة: ${member.cardNo}',
-                    ].join(' • ')),
-                    onTap: () {
-                      _debounce?.cancel();
-                      _request++;
-                      setState(() {
-                        _selectedMember = member;
-                        _searchCtrl.text = member.name;
-                        _suggestions = [];
-                        _searching = false;
-                      });
-                      FocusScope.of(context).nextFocus();
-                    },
-                  ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _amountCtrl,
-                  enabled: !_saving,
-                  decoration: const InputDecoration(
-                    labelText: 'قيمة الاشتراك المدفوعة (أوقية) *',
-                  ),
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  validator: (value) => (_parseAmount(value ?? '') ?? 0) <= 0
-                      ? 'أدخل مبلغًا صحيحًا أكبر من صفر.'
-                      : null,
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                    'يوزّع الاشتراك حسب أقدم الاستحقاقات في السنة المختارة. '
-                    'إذا أتاحت لوحة المفاتيح الإملاء، راجع المبلغ والمنتسب قبل الحفظ.'),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: _method,
-                  decoration:
-                      const InputDecoration(labelText: 'طريقة السداد *'),
-                  items: [
-                    for (final m in PaymentMethod.all)
-                      DropdownMenuItem(value: m.key, child: Text(m.label)),
-                  ],
-                  onChanged: _saving
-                      ? null
-                      : (value) => setState(() {
-                            _method = value ?? _method;
-                            if (PaymentMethod.isCash(_method))
-                              _referenceCtrl.clear();
-                          }),
-                ),
-                const SizedBox(height: 12),
-                if (PaymentMethod.isElectronic(_method))
+                        textAlign: TextAlign.right,
+                      ),
+                      subtitle: Text(
+                        [
+                          if (member.guide?.isNotEmpty == true)
+                            'الدليل: ${member.guide}',
+                          if (member.cardNo?.isNotEmpty == true)
+                            'البطاقة: ${member.cardNo}',
+                        ].join(' • '),
+                      ),
+                      onTap: () {
+                        _debounce?.cancel();
+                        _request++;
+                        setState(() {
+                          _selectedMember = member;
+                          _searchCtrl.text = member.name;
+                          _suggestions = [];
+                          _searching = false;
+                        });
+                        FocusScope.of(context).nextFocus();
+                      },
+                    ),
+                  const SizedBox(height: 12),
                   TextFormField(
-                    controller: _referenceCtrl,
+                    controller: _amountCtrl,
                     enabled: !_saving,
                     decoration: const InputDecoration(
-                        labelText: 'رقم العملية أو المرجع *'),
-                    validator: (value) => value == null || value.trim().isEmpty
-                        ? 'أدخل رقم العملية أو المرجع.'
+                      labelText: 'قيمة الاشتراك المدفوعة (أوقية) *',
+                    ),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    validator: (value) => (_parseAmount(value ?? '') ?? 0) <= 0
+                        ? 'أدخل مبلغًا صحيحًا أكبر من صفر.'
                         : null,
                   ),
-                ExpansionTile(
-                  title: const Text('تاريخ الدفعة والتفاصيل الإضافية'),
-                  subtitle: Text('$_displayDate • استحقاق $_year'),
-                  children: [
-                    ListTile(
-                      title: const Text('تاريخ استلام الدفعة'),
-                      subtitle: Text(_displayDate),
-                      trailing: const Icon(Icons.calendar_month),
-                      onTap: _saving ? null : _changeDate,
+                  const SizedBox(height: 4),
+                  const Text(
+                    'يوزّع الاشتراك حسب أقدم الاستحقاقات في السنة المختارة. '
+                    'إذا أتاحت لوحة المفاتيح الإملاء، راجع المبلغ والمنتسب قبل الحفظ.',
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: _method,
+                    decoration: const InputDecoration(
+                      labelText: 'طريقة السداد *',
                     ),
-                    DropdownButtonFormField<int>(
-                      initialValue: _year,
-                      decoration:
-                          const InputDecoration(labelText: 'سنة الاستحقاق'),
-                      items: [
-                        for (final year in years)
-                          DropdownMenuItem(value: year, child: Text('$year')),
-                      ],
-                      onChanged: _saving
-                          ? null
-                          : (value) => setState(() => _year = value ?? _year),
-                    ),
+                    items: [
+                      for (final m in PaymentMethod.all)
+                        DropdownMenuItem(value: m.key, child: Text(m.label)),
+                    ],
+                    onChanged: _saving
+                        ? null
+                        : (value) => setState(() {
+                              _method = value ?? _method;
+                              if (PaymentMethod.isCash(_method))
+                                _referenceCtrl.clear();
+                            }),
+                  ),
+                  const SizedBox(height: 12),
+                  if (PaymentMethod.isElectronic(_method))
                     TextFormField(
-                      controller: _cardFeeCtrl,
+                      controller: _referenceCtrl,
                       enabled: !_saving,
                       decoration: const InputDecoration(
-                          labelText: 'رسم البطاقة (أوقية)'),
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
+                        labelText: 'رقم العملية أو المرجع *',
+                      ),
                       validator: (value) =>
-                          (value?.trim().isNotEmpty ?? false) &&
-                                  _parseAmount(value!) == null
-                              ? 'رسم البطاقة غير صحيح.'
+                          value == null || value.trim().isEmpty
+                              ? 'أدخل رقم العملية أو المرجع.'
                               : null,
                     ),
-                    SwitchListTile(
-                      value: _directToExecutive,
-                      onChanged: _saving
-                          ? null
-                          : (value) =>
-                              setState(() => _directToExecutive = value),
-                      title: const Text('دفعة مباشرة للتنفيذي (بلا توزيع)'),
-                    ),
-                    TextFormField(
-                      controller: _notesCtrl,
-                      enabled: !_saving,
-                      decoration: const InputDecoration(labelText: 'ملاحظات'),
-                      maxLines: 2,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                FilledButton(
-                  onPressed: _saving ? null : _save,
-                  child: _saving
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2))
-                      : Text(_editing ? 'حفظ التصحيح' : 'حفظ الدفعة'),
-                ),
-              ]),
+                  ExpansionTile(
+                    title: const Text('تاريخ الدفعة والتفاصيل الإضافية'),
+                    subtitle: Text('$_displayDate • استحقاق $_year'),
+                    children: [
+                      ListTile(
+                        title: const Text('تاريخ استلام الدفعة'),
+                        subtitle: Text(_displayDate),
+                        trailing: const Icon(Icons.calendar_month),
+                        onTap: _saving ? null : _changeDate,
+                      ),
+                      DropdownButtonFormField<int>(
+                        initialValue: _year,
+                        decoration: const InputDecoration(
+                          labelText: 'سنة الاستحقاق',
+                        ),
+                        items: [
+                          for (final year in years)
+                            DropdownMenuItem(value: year, child: Text('$year')),
+                        ],
+                        onChanged: _saving
+                            ? null
+                            : (value) => setState(() => _year = value ?? _year),
+                      ),
+                      TextFormField(
+                        controller: _cardFeeCtrl,
+                        enabled: !_saving,
+                        decoration: const InputDecoration(
+                          labelText: 'رسم البطاقة (أوقية)',
+                        ),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        validator: (value) =>
+                            (value?.trim().isNotEmpty ?? false) &&
+                                    _parseAmount(value!) == null
+                                ? 'رسم البطاقة غير صحيح.'
+                                : null,
+                      ),
+                      SwitchListTile(
+                        value: _directToExecutive,
+                        onChanged: _saving
+                            ? null
+                            : (value) =>
+                                setState(() => _directToExecutive = value),
+                        title: const Text('دفعة مباشرة للتنفيذي (بلا توزيع)'),
+                      ),
+                      TextFormField(
+                        controller: _notesCtrl,
+                        enabled: !_saving,
+                        decoration: const InputDecoration(labelText: 'ملاحظات'),
+                        maxLines: 2,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  FilledButton(
+                    onPressed: _saving ? null : _save,
+                    child: _saving
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Text(_editing ? 'حفظ التصحيح' : 'حفظ الدفعة'),
+                  ),
+                ],
+              ),
             ),
     );
   }

@@ -779,7 +779,7 @@ class ExportService {
             style: pw.TextStyle(font: bold, fontSize: 12, color: primaryColor))),
         ]),
         pw.SizedBox(height: 9),
-        pw.Center(child: pw.Text('وصل دفع', style: pw.TextStyle(font: bold, fontSize: 22, color: primaryColor))),
+        pw.Center(child: pw.Text(receipt.provisional ? 'معاينة غير معتمدة' : 'وصل دفع', style: pw.TextStyle(font: bold, fontSize: 22, color: primaryColor))),
         if (!CloudConfig.enabled) pw.Center(child: pw.Text('نسخة محلية · لا تتصل بقاعدة الإنتاج',
           style: pw.TextStyle(font: regular, fontSize: 9))),
         pw.SizedBox(height: 8),
@@ -800,7 +800,9 @@ class ExportService {
           child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
             pw.Text(receipt.debtMessage, style: pw.TextStyle(font: bold, fontSize: 12, color: primaryColor)),
             pw.SizedBox(height: 3),
-            pw.Text('الرصيد حتى تاريخ إصدار الوصل (${receipt.dateLabel}). قد يختلف عن الرصيد يوم الدفع.',
+            pw.Text(receipt.provisional
+                ? 'رصيد تقديري في ${receipt.dateLabel}، غير معتمد.'
+                : 'الرصيد المثبت وقت إصدار الوصل (${receipt.dateLabel})، لا يوم الدفع.',
               style: pw.TextStyle(font: regular, fontSize: 8.5)),
           ]),
         ),

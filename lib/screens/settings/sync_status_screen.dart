@@ -184,6 +184,14 @@ class _SyncStatusScreenState extends State<SyncStatusScreen> {
           const SizedBox(height: 12),
           _errorBox('أخطاء آخر مزامنة', _errors),
         ],
+        if (_failed.any((entry) =>
+            (entry['last_error'] as String?)?.startsWith('تعارض دفعة:') == true)) ...[
+          const SizedBox(height: 12),
+          _errorBox('تعارض دفعة يحتاج إلى مراجعة', const [
+            'قارن الدفعة المعلقة بكشف السحابة مع مسؤول المالية. '
+                'إعادة المحاولة لا تستبدل السجل السحابي في حالة التعارض.',
+          ]),
+        ],
         if (_failed.isNotEmpty) ...[
           const SizedBox(height: 12),
           _errorBox(

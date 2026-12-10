@@ -5,6 +5,7 @@ import '../../models/app_role.dart';
 import '../../services/permission_service.dart';
 import '../../widgets/app_widgets.dart';
 import '../auth_gate.dart';
+import '../fund/fund_screen.dart';
 import '../members/institution_rep_screen.dart';
 import '../auth/change_password_screen.dart';
 import '../institutions/institutions_list_screen.dart';
@@ -79,6 +80,12 @@ class MoreScreen extends StatelessWidget {
                         subtitle:
                             'تقارير المنتسبين والمتأخرات والصندوق والمؤسسات',
                         onTap: () => _open(context, const ReportsScreen()),
+                      ),
+                    if (role == AppRole.financeSecretary && canReports)
+                      _Item(
+                        icon: Icons.account_balance_outlined,
+                        title: 'الصندوق وحوالات المكاتب',
+                        onTap: () => _open(context, const FundScreen()),
                       ),
                     if (canInstitutions)
                       _Item(

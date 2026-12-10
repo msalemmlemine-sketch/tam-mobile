@@ -70,7 +70,8 @@ class InstitutionRepSnapshot {
 
   factory InstitutionRepSnapshot.fromJson(Map<String, dynamic> data) {
     final date = DateTime.parse(data['as_of'] as String);
-    final rate = (data['monthly_rate'] as num).round();
+    final rate = ledgerUnits(data['monthly_rate'] as num);
+    final rates = readSubscriptionPeriodAmounts(data['rates']);
     final list = (data['members'] as List).map((raw) {
       final row = Map<String, dynamic>.from(raw as Map);
       final member = Member(
@@ -96,9 +97,7 @@ class InstitutionRepSnapshot {
               directToExecutive: p['direct_to_executive'] == true,
             ),
           )
-          .where(
-            (p) => p.paymentYear >= 2026 && !ledgerReceiptDate(p).isAfter(date),
-          )
+          .where((p) => countsInSubscriptionLedger(p, date))
           .toList();
       final byYear = <int, int>{};
       for (final p in payments) {
@@ -111,8 +110,8 @@ class InstitutionRepSnapshot {
       final ledger = SubscriptionLedger.calculate(
         member: member,
         asOf: date,
-        rates: {},
-        bookedDues: {},
+        rates: rates,
+        bookedDues: readSubscriptionPeriodAmounts(row['booked_dues']),
         allocations: {},
         fallbackMonthlyRate: rate,
         received: 0,

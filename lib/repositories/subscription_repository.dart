@@ -111,12 +111,13 @@ class SubscriptionRepository {
     }
   }
 
-  Future<void> _queuePayment(DatabaseExecutor db, int id) async {
+  Future<void> _queuePayment(DatabaseExecutor db, int id,
+      {Map<String, Object?>? previous}) async {
     final row = (await db.query('subscription_payments',
             where: 'id=?', whereArgs: [id], limit: 1))
         .single;
     await const SyncOutbox().enqueueUpsert(
-        db: db, table: 'subscription_payments', localRowId: id, row: row);
+        db: db, table: 'subscription_payments', localRowId: id, row: { ...row, if (previous != null) '_payment_base': previous });
   }
 
   Future<int> recordPayment(SubscriptionPayment payment) async {
@@ -144,6 +145,13 @@ class SubscriptionRepository {
           where: 'id=? AND voided_at IS NULL', whereArgs: [id], limit: 1);
       if (existing.isEmpty) throw StateError('الدفعة غير متاحة للتعديل.');
       final old = existing.single;
+      final receiptUuid = old['sync_uuid'] ?? 'LOCAL-$id';
+      final receipt = await txn.query('payment_receipt_snapshots',
+        where: 'payment_key=? AND confirmed=1', whereArgs: [receiptUuid],
+        limit: 1);
+      if (receipt.isNotEmpty) {
+        throw StateError('ألغِ الدفعة الصادر وصلها ثم سجّل التصحيح.');
+      }
       final values = payment.toMap()
         ..remove('id')
         ..remove('created_at')
@@ -166,7 +174,7 @@ class SubscriptionRepository {
       }
       await _audit(txn, 'update', 'subscription_payment', id,
           'تصحيح دفعة: ${old['total_amount']} ← ${payment.totalAmount}');
-      await _queuePayment(txn, id);
+      await _queuePayment(txn, id, previous: old);
       return count;
     });
   }
@@ -193,7 +201,7 @@ class SubscriptionRepository {
         await rebuildAllocations(txn, memberId, old['payment_year'] as int);
       }
       await _audit(txn, 'void', 'subscription_payment', id, note);
-      await _queuePayment(txn, id);
+      await _queuePayment(txn, id, previous: old);
       return count;
     });
   }

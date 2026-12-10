@@ -1,3 +1,4 @@
+import '../../services/xlsx_report_export.dart';
 import 'package:flutter/material.dart';
 import '../members/member_name.dart';
 
@@ -68,9 +69,9 @@ class _MembersReportScreenState extends State<MembersReportScreen> {
     });
   }
 
-  Future<void> _exportCsv(List<MembersReportRow> rows) async {
-    await _exportService.exportCsv(
-      fileName: 'تقرير_المنتسبين.csv',
+  Future<void> _exportXlsx(List<MembersReportRow> rows) async {
+    await const XlsxReportExport().share(
+      fileName: 'تقرير_المنتسبين.xlsx',
       headers: [
         'الاسم',
         'المقاطعة',
@@ -249,8 +250,8 @@ class _MembersReportScreenState extends State<MembersReportScreen> {
                         if (PermissionService.can(Permission.exportLists))
                           IconButton(
                             icon: const Icon(Icons.table_chart_outlined),
-                            onPressed: () => _exportCsv(rows),
-                            tooltip: 'تصدير CSV',
+                            onPressed: () => _exportXlsx(rows),
+                            tooltip: 'تصدير Excel (.xlsx)',
                           ),
                       ],
                     ),
