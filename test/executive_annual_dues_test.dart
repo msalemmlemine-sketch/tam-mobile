@@ -7,10 +7,13 @@ void main() {
       {Map<int, int> annual = const {}, Map<int, int> paid = const {}}) {
     return SubscriptionLedger.calculate(
         member: Member(
-            id: 1, institutionId: 1, name: 'Fixture', joinedOn: joinedOn),
-        districtId: 1,
-        createdAt: '2026-01-01',
-        updatedAt: '2026-01-01',
+            id: 1,
+            institutionId: 1,
+            name: 'Fixture',
+            joinedOn: joinedOn,
+            districtId: 1,
+            createdAt: '2026-01-01',
+            updatedAt: '2026-01-01'),
         asOf: asOf,
         rates: {},
         bookedDues: {},
