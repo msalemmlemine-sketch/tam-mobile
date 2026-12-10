@@ -44,8 +44,7 @@ class InstitutionRepService {
     if (PermissionService.role != AppRole.member ||
         PermissionService.currentUser?.isActive != true ||
         !CloudConfig.enabled ||
-        SupabaseService.session == null)
-      return null;
+        SupabaseService.session == null) return null;
     final result = await SupabaseService.client.rpc('my_institution_snapshot');
     if (result == null) return null;
     return InstitutionRepSnapshot.fromJson(
@@ -112,6 +111,7 @@ class InstitutionRepSnapshot {
         asOf: date,
         rates: rates,
         bookedDues: readSubscriptionPeriodAmounts(row['booked_dues']),
+        annualDues: readAnnualDues(row['annual_dues']),
         allocations: {},
         fallbackMonthlyRate: rate,
         received: 0,

@@ -90,6 +90,7 @@ class SubscriptionLedger {
     required int received,
     required int allocatedAcrossAllPeriods,
     Map<int, int>? receiptsByYear,
+    Map<int, int> annualDues = const {},
   }) {
     final start = firstSubscriptionMonth(member);
     final ref = calendarDay(asOf);
@@ -108,16 +109,21 @@ class SubscriptionLedger {
     var month = start;
     while (!month.isAfter(end)) {
       final key = periodKey(month.year, month.month);
-      final amount = bookedDues[key] ?? rates[key] ?? fallbackMonthlyRate;
+      final annual = annualDues[month.year];
+      final isFirstEligibleMonth = month.year == start.year
+          ? month.month == start.month
+          : month.month == 1;
+      final amount = annual == null
+          ? (bookedDues[key] ?? rates[key] ?? fallbackMonthlyRate)
+          : (isFirstEligibleMonth ? annual : 0);
       // Never let an over-allocation or credit on one month offset a
       // different month in this view.
       final due = amount < 0 ? 0 : amount;
-      final paid =
-          (receiptsByYear == null
-                  ? allocations[key] ?? 0
-                  : balances[month.year] ?? 0)
-              .clamp(0, due)
-              .toInt();
+      final paid = (receiptsByYear == null
+              ? allocations[key] ?? 0
+              : balances[month.year] ?? 0)
+          .clamp(0, due)
+          .toInt();
       if (receiptsByYear != null) {
         balances[month.year] = (balances[month.year] ?? 0) - paid;
       }
@@ -136,8 +142,8 @@ class SubscriptionLedger {
       received: receiptsByYear == null
           ? received
           : receiptsByYear.entries
-                .where((entry) => entry.key >= subscriptionBaselineYear)
-                .fold(0, (sum, entry) => sum + entry.value),
+              .where((entry) => entry.key >= subscriptionBaselineYear)
+              .fold(0, (sum, entry) => sum + entry.value),
       unallocated: receiptsByYear == null
           ? received - allocatedAcrossAllPeriods
           : balances.values.fold(0, (sum, amount) => sum + amount),
@@ -167,3 +173,9 @@ Map<int, int> readSubscriptionPeriodAmounts(Object? rows) {
 
 int ledgerUnits(Object? value) =>
     value is num ? MoneyUtils.toMinorUnits(value) : 0;
+
+Map<int, int> readAnnualDues(Object? rows) => {
+      if (rows is List)
+        for (final row in rows)
+          (row['due_year'] as num).toInt(): ledgerUnits(row['amount']),
+    };

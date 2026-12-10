@@ -53,6 +53,7 @@ typedef _LedgerInputs = ({
   Map<int, int> rates,
   int fallback,
   Map<int, Map<int, int>> dues,
+  Map<int, Map<int, int>> annualDues,
   Map<int, int> received,
   Map<int, Map<int, int>> receiptsByYear,
 });
@@ -62,9 +63,9 @@ class ReportService {
     MemberRepository? memberRepository,
     InstitutionRepository? institutionRepository,
     DistrictRepository? districtRepository,
-  }) : _memberRepo = memberRepository ?? MemberRepository(),
-       _institutionRepo = institutionRepository ?? InstitutionRepository(),
-       _districtRepo = districtRepository ?? DistrictRepository();
+  })  : _memberRepo = memberRepository ?? MemberRepository(),
+        _institutionRepo = institutionRepository ?? InstitutionRepository(),
+        _districtRepo = districtRepository ?? DistrictRepository();
 
   final MemberRepository _memberRepo;
   final InstitutionRepository _institutionRepo;
@@ -94,9 +95,8 @@ class ReportService {
   Future<Map<String, dynamic>?> _cloudPolicy(int year) async {
     if (!CloudConfig.enabled || SupabaseService.session == null) return null;
     try {
-      final answer = await SupabaseService.client
-          .rpc('tam_ledger_inputs', params: {'until_year': year})
-          .timeout(const Duration(seconds: 3));
+      final answer = await SupabaseService.client.rpc('tam_ledger_inputs',
+          params: {'until_year': year}).timeout(const Duration(seconds: 3));
       return answer == null ? null : Map<String, dynamic>.from(answer as Map);
     } catch (_) {
       return null;
@@ -150,6 +150,7 @@ class ReportService {
           row['amount'],
         );
       }
+      final annualDues = <int, Map<int, int>>{};
       if (cloudPolicy != null) {
         rates
           ..clear()
@@ -162,6 +163,12 @@ class ReportService {
           whereArgs: memberId == null ? null : [memberId],
         );
         final ids = {for (final m in members) m['sync_uuid']: m['id'] as int};
+        for (final row in cloudPolicy['annual_dues'] as List? ?? const []) {
+          final id = ids[row['member_sync_uuid']];
+          if (id != null) {
+            (annualDues[id] ??= {}).addAll(readAnnualDues([row]));
+          }
+        }
         for (final row in cloudPolicy['booked_dues'] as List) {
           final id = ids[row['member_sync_uuid']];
           if (id != null) {
@@ -208,6 +215,7 @@ class ReportService {
             ? fallback
             : ledgerUnits(cloudPolicy['monthly_rate']),
         dues: dues,
+        annualDues: annualDues,
         received: received,
         receiptsByYear: receiptsByYear,
       );
@@ -218,17 +226,19 @@ class ReportService {
     Member member,
     DateTime asOf,
     _LedgerInputs inputs,
-  ) => SubscriptionLedger.calculate(
-    member: member,
-    asOf: asOf,
-    rates: inputs.rates,
-    bookedDues: inputs.dues[member.id] ?? const {},
-    allocations: const {},
-    fallbackMonthlyRate: inputs.fallback,
-    received: inputs.received[member.id] ?? 0,
-    allocatedAcrossAllPeriods: 0,
-    receiptsByYear: inputs.receiptsByYear[member.id] ?? const {},
-  );
+  ) =>
+      SubscriptionLedger.calculate(
+        member: member,
+        asOf: asOf,
+        rates: inputs.rates,
+        bookedDues: inputs.dues[member.id] ?? const {},
+        annualDues: inputs.annualDues[member.id] ?? const {},
+        allocations: const {},
+        fallbackMonthlyRate: inputs.fallback,
+        received: inputs.received[member.id] ?? 0,
+        allocatedAcrossAllPeriods: 0,
+        receiptsByYear: inputs.receiptsByYear[member.id] ?? const {},
+      );
 
   Future<List<MemberDebtRow>> overdueReport({
     DateTime? referenceDate,
@@ -331,8 +341,7 @@ class ReportService {
       if (date.isBefore(start) || date.isAfter(end)) continue;
       rows.add((
         payment: payment,
-        memberName:
-            entry['current_member_name'] as String? ??
+        memberName: entry['current_member_name'] as String? ??
             payment.memberName ??
             'غير مطابق',
         districtName: entry['district_name'] as String? ?? '—',

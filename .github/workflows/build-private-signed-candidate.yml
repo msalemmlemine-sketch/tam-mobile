@@ -38,7 +38,7 @@ jobs:
           for file in supabase/tests/institution_representatives_fixture.sql supabase/006_institution_representatives.sql supabase/tests/institution_representatives_assertions.sql; do
             docker exec -i "$container" psql -U postgres -d tam_ci -v ON_ERROR_STOP=1 < "$file"
           done
-          for file in supabase/007_*.sql supabase/tests/ledger_policy_assertions.sql supabase/009_*.sql supabase/tests/office_ledger_assertions.sql supabase/011_*.sql supabase/tests/office_year_snapshot_assertions.sql; do
+          for file in supabase/007_*.sql supabase/tests/ledger_policy_assertions.sql supabase/009_*.sql supabase/tests/office_ledger_assertions.sql supabase/011_*.sql supabase/tests/office_year_snapshot_assertions.sql supabase/012_*.sql supabase/tests/executive_annual_scope_assertions.sql; do
             docker exec -i "$container" psql -U postgres -d tam_ci -v ON_ERROR_STOP=1 < "$file"
           done
           docker exec "$container" createdb -U postgres tam_full
