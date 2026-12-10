@@ -15,10 +15,8 @@ create table public.office_year_snapshots (
 alter table public.office_year_snapshots enable row level security;
 revoke all on public.office_year_snapshots from anon,authenticated;
 grant select on public.office_year_snapshots to authenticated;
-create policy office_year_snapshots_read on public.office_year_snapshots for select to authenticated using (
- exists(select 1 from public.profiles p where p.id=auth.uid() and p.is_active and not p.must_change_password
- and p.role in ('administrator','admin','organization_secretary','finance_secretary'))
-);
+create policy office_year_snapshots_read on public.office_year_snapshots for select to authenticated
+using (public.tam_can_read_office_ledger());
 create function public.close_office_year(p_year integer,p_note text)
 returns integer language plpgsql security definer set search_path='' as $$
 begin

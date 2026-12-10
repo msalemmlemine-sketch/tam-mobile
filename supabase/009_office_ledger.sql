@@ -17,10 +17,17 @@ create unique index office_ledger_reference_unique on public.office_ledger (entr
 alter table public.office_ledger enable row level security;
 revoke all on public.office_ledger from anon,authenticated;
 grant select on public.office_ledger to authenticated;
-create policy office_ledger_read on public.office_ledger for select to authenticated using (
- exists(select 1 from public.profiles p where p.id=auth.uid() and p.is_active and not p.must_change_password
- and p.role in ('administrator','admin','organization_secretary','finance_secretary'))
-);
+-- A narrow check avoids granting access to the profiles table for ledger reads.
+create function public.tam_can_read_office_ledger() returns boolean
+language sql stable security definer set search_path='' as $$
+ select exists(select 1 from public.profiles p where p.id=auth.uid()
+   and p.is_active and not p.must_change_password
+   and p.role in ('administrator','admin','organization_secretary','finance_secretary'))
+$$;
+revoke all on function public.tam_can_read_office_ledger() from public,anon;
+grant execute on function public.tam_can_read_office_ledger() to authenticated;
+create policy office_ledger_read on public.office_ledger for select to authenticated
+using (public.tam_can_read_office_ledger());
 create function public.record_office_entry(p_year integer,p_type text,p_amount numeric,p_reference text,p_proof text)
 returns uuid language plpgsql security definer set search_path='' as $$
 declare r text; result uuid;
