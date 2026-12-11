@@ -109,6 +109,7 @@ class _PaymentsReportScreenState extends State<PaymentsReportScreen> {
     try {
       if (pdf) {
         await _exportService.exportPdfTable(
+          includeCollectionHeader: true,
           fileName: '$name.pdf',
           title: 'كشف الدفعات: $_rangeLabel',
           headers: _headers,
@@ -118,7 +119,8 @@ class _PaymentsReportScreenState extends State<PaymentsReportScreen> {
         );
       } else {
         await const XlsxReportExport().share(
-          numericColumns: const {6, 7, 8}, rightmostColumn: 1,
+          numericColumns: const {6, 7, 8},
+          rightmostColumn: 1,
           fileName: '$name.xlsx',
           headers: _headers,
           rows: table,

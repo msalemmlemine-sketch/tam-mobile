@@ -81,6 +81,7 @@ class _OverdueReportScreenState extends State<OverdueReportScreen> {
     try {
       if (pdf) {
         await _exportService.exportPdfTable(
+          includeCollectionHeader: true,
           fileName: 'تقرير_المتأخرات_$_date.pdf',
           title: 'تقرير المتأخرات حتى $_date',
           headers: _headers,
