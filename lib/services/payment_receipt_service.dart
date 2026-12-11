@@ -19,6 +19,7 @@ class PaymentReceipt {
     required this.balanceAsOf,
     required this.remainingDebt,
     this.provisional = false,
+    this.collectionPhone,
   });
 
   final SubscriptionPayment payment;
@@ -28,6 +29,7 @@ class PaymentReceipt {
   // A null balance is unknown, never zero.
   final int? remainingDebt;
   final bool provisional;
+  final String? collectionPhone;
 
   static String displayDate(DateTime date) =>
       '${date.year.toString().padLeft(4, '0')}-'
@@ -135,6 +137,7 @@ class PaymentReceiptService {
     Map<String, Object?>? frozen = saved.firstOrNull;
 
     bool remoteVerified = false;
+    String? collectionPhone;
     final pending = CloudConfig.enabled &&
         await const SyncOutbox().hasPendingPayment(paymentId);
     if (CloudConfig.enabled && !pending && !key.startsWith('LOCAL-')) {
@@ -156,6 +159,8 @@ class PaymentReceiptService {
             'member_name': remote['member_name'] as String,
             'confirmed': 1,
           };
+          final rawPhone = remote['collection_phone'];
+          collectionPhone = rawPhone is String ? rawPhone : null;
           remoteVerified = true;
           await db.insert(
             'payment_receipt_snapshots',
@@ -189,7 +194,9 @@ class PaymentReceiptService {
         }
         final candidate = <String, Object?>{
           'payment_key': key,
-          'issued_at': reference.toIso8601String(),
+          'issued_at':
+              DateTime.utc(reference.year, reference.month, reference.day)
+                  .toIso8601String(),
           'remaining_debt': remaining,
           'member_name': name?.trim().isNotEmpty == true ? name : 'غير محدد',
           'confirmed': 1,
@@ -228,10 +235,11 @@ class PaymentReceiptService {
           (name != null && name.trim().isNotEmpty ? name : 'غير محدد'),
       balanceAsOf: frozen == null
           ? reference
-          : (DateTime.tryParse(frozen['issued_at'] as String)?.toLocal() ??
+          : (DateTime.tryParse(frozen['issued_at'] as String)?.toUtc() ??
               reference),
       remainingDebt:
           frozen == null ? remaining : frozen['remaining_debt'] as int?,
+      collectionPhone: remoteVerified ? collectionPhone : null,
       provisional: !remoteVerified && (CloudConfig.enabled || frozen == null),
     );
   }

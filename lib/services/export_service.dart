@@ -1,3 +1,4 @@
+import 'receipt_payment_details.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -157,8 +158,8 @@ class ExportService {
       }
     } catch (_) {}
     try {
-      final data = await rootBundle.load('assets/images/default_logo.png');
-      final b = data.buffer.asUint8List();
+      final data = await rootBundle.load('assets/icon.png');
+      final b = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
       if (b.isNotEmpty) return pw.MemoryImage(b);
     } catch (_) {}
     return null;
@@ -751,6 +752,10 @@ class ExportService {
     final orgName = await _getSetting('org_name') ?? 'تحالف أساتذة موريتانيا';
     final logo = await _loadLogo();
     final doc = pw.Document();
+    final paymentDetails = await ReceiptPaymentDetails.load(collectionPhone: receipt.collectionPhone);
+    final organizationSecretary = await _getSetting('organization_secretary_name');
+    final financeSecretary = await _getSetting('finance_secretary_name');
+    final regionalCoordinator = await _getSetting('regional_captain_name');
     pw.Widget line(String label, String value, {bool ltr = false}) => pw.Container(
           padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 8),
           decoration: const pw.BoxDecoration(
@@ -767,23 +772,27 @@ class ExportService {
     final paymentDate = date != null && date.trim().isNotEmpty ? date : 'غير مسجل';
     final methodRef = payment.paymentReference?.trim() ?? '';
     doc.addPage(pw.MultiPage(
-      pageFormat: PdfPageFormat.a5,
-      margin: const pw.EdgeInsets.all(24),
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.symmetric(horizontal: 36, vertical: 30),
       textDirection: pw.TextDirection.rtl,
       theme: pw.ThemeData.withFont(base: regular, bold: bold),
       build: (_) => [
         pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-          if (logo != null) pw.Image(logo, width: 42, height: 42),
+          if (logo != null) pw.Image(logo, width: 60, height: 60),
           pw.Expanded(child: pw.Text(orgName,
             textAlign: pw.TextAlign.center,
-            style: pw.TextStyle(font: bold, fontSize: 12, color: primaryColor))),
+            style: pw.TextStyle(font: bold, fontSize: 16, color: primaryColor))),
         ]),
         pw.SizedBox(height: 9),
-        pw.Center(child: pw.Text(receipt.provisional ? 'معاينة غير معتمدة' : 'وصل دفع', style: pw.TextStyle(font: bold, fontSize: 22, color: primaryColor))),
+        pw.Center(child: pw.Text(receipt.provisional ? 'معاينة غير معتمدة' : 'وصل دفع', style: pw.TextStyle(font: bold, fontSize: 25, color: primaryColor))),
         if (!CloudConfig.enabled) pw.Center(child: pw.Text('نسخة محلية · لا تتصل بقاعدة الإنتاج',
           style: pw.TextStyle(font: regular, fontSize: 9))),
         pw.SizedBox(height: 8),
+        paymentDetails.build(bold, regular),
+        pw.SizedBox(height: 12),
         line('رقم الوصل', receipt.receiptNumber, ltr: true),
+        if (!receipt.provisional)
+          line('تاريخ إصدار الوصل', receipt.dateLabel, ltr: true),
         line('المنتسب', receipt.memberName),
         line('تاريخ الدفعة', paymentDate, ltr: date != null && date.trim().isNotEmpty),
         line('سنة الاستحقاق', payment.paymentYear.toString(), ltr: true),
@@ -806,6 +815,14 @@ class ExportService {
               style: pw.TextStyle(font: regular, fontSize: 8.5)),
           ]),
         ),
+        if (!receipt.provisional) ...[
+          pw.SizedBox(height: 18),
+          ReceiptPaymentDetails.officeholders(bold, regular,
+            organizationSecretary: organizationSecretary,
+            financeSecretary: financeSecretary,
+            regionalCoordinator: regionalCoordinator,
+          ),
+        ],
       ],
     ));
     return doc.save();

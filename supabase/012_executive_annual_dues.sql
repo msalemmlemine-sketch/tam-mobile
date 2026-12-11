@@ -19,7 +19,7 @@ begin
       'finance_secretary','regional_captain','member') then return null; end if;
   if until_year is null or until_year not between 2026 and 3000 then return null; end if;
   select monthly_amount into amount from public.tam_ledger_policy where singleton;
-  if amount is null then return null; end if;
+  amount := coalesce(amount, 100);
   return jsonb_build_object('monthly_rate',amount,
     'rates',coalesce((select jsonb_agg(to_jsonb(r)) from public.tam_ledger_rates r
       where r.due_year<=until_year),'[]'::jsonb),

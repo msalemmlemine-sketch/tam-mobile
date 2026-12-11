@@ -26,31 +26,32 @@ void main() {
     double subscription,
     double card, {
     String date = '2026-01-10',
-  }) => repo.recordPayment(
-    SubscriptionPayment(
-      memberId: owner,
-      memberName: 'منتسب اختباري',
-      paymentYear: 2026,
-      paymentDate: date,
-      subscriptionAmount: subscription,
-      cardFee: card,
-      totalAmount: subscription + card,
-      createdAt: created,
-    ),
-  );
+  }) =>
+      repo.recordPayment(
+        SubscriptionPayment(
+          memberId: owner,
+          memberName: 'منتسب اختباري',
+          paymentYear: 2026,
+          paymentDate: date,
+          subscriptionAmount: subscription,
+          cardFee: card,
+          totalAmount: subscription + card,
+          createdAt: created,
+        ),
+      );
 
   AppUser asMember(int id) => AppUser(
-    id: 99,
-    username: 'fixture',
-    displayName: 'عضو اختبار',
-    passwordHash: '',
-    passwordSalt: '',
-    role: AppRole.member,
-    memberId: id,
-    isActive: true,
-    failedAttempts: 0,
-    mustChangePassword: false,
-  );
+        id: 99,
+        username: 'fixture',
+        displayName: 'عضو اختبار',
+        passwordHash: '',
+        passwordSalt: '',
+        role: AppRole.member,
+        memberId: id,
+        isActive: true,
+        failedAttempts: 0,
+        mustChangePassword: false,
+      );
 
   setUp(() async {
     temp = await openFreshTestDatabase();
@@ -66,12 +67,12 @@ void main() {
       'updated_at': created,
     });
     Future<int> insertMember(String name) => db.insert('members', {
-      'district_id': district,
-      'institution_id': school,
-      'name': name,
-      'created_at': created,
-      'updated_at': created,
-    });
+          'district_id': district,
+          'institution_id': school,
+          'name': name,
+          'created_at': created,
+          'updated_at': created,
+        });
     memberId = await insertMember('منتسب اختبار الوصل');
     otherId = await insertMember('منتسب آخر');
   });
@@ -82,7 +83,7 @@ void main() {
     'receipt displays current debt without treating a card fee as repayment',
     () async {
       final id = await payment(memberId, 125, 20);
-      final r = await receipts.load(id, asOf: now);
+      final r = await receipts.load(id, asOf: now, issue: true);
       expect(r.payment.totalAmount, 145);
       expect(r.remainingDebt, 175);
       expect(r.debtMessage, contains('175'));
@@ -93,6 +94,16 @@ void main() {
         r.receiptNumber,
       );
 
+      final db = await AppDatabase.instance.database;
+      const names = {
+        'organization_secretary_name': 'اسم تجريبي للتنظيم',
+        'finance_secretary_name': 'اسم تجريبي للمالية',
+        'regional_captain_name': 'اسم تجريبي للتنسيق',
+      };
+      for (final entry in names.entries) {
+        await db.insert('settings',
+            {'setting_key': entry.key, 'setting_value': entry.value});
+      }
       final bytes = await ExportService().paymentReceiptPdf(r);
       expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
       expect(bytes.length, greaterThan(1000));
@@ -114,6 +125,7 @@ void main() {
       expect(issued.remainingDebt, 175);
 
       await payment(memberId, 75, 0, date: '2026-03-24');
+      await AppDatabase.instance.close();
       final again = await receipts.load(
         id,
         asOf: DateTime(2026, 4, 1),

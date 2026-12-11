@@ -18,11 +18,18 @@ do $$ begin
  exception when insufficient_privilege then null; end;
 end $$;
 select set_config('request.jwt.claim.sub','90000000-0000-0000-0000-000000000001',true);
-do $$ begin
- if (public.payment_receipt_snapshot('90000000-0000-0000-0000-000000000010',true,80,'Test')->>'remaining_debt')::int is distinct from 80
- then raise exception 'Receipt did not freeze'; end if;
- if (public.payment_receipt_snapshot('90000000-0000-0000-0000-000000000010',true,20,'Test')->>'remaining_debt')::int is distinct from 80
- then raise exception 'Receipt changed on retry'; end if;
+do $$
+declare
+ first_doc jsonb;
+ printed_again jsonb;
+begin
+ first_doc := public.payment_receipt_snapshot('90000000-0000-0000-0000-000000000010',true,80,'Test');
+ printed_again := public.payment_receipt_snapshot('90000000-0000-0000-0000-000000000010',true,20,'Reprint');
+ if (first_doc->>'remaining_debt')::int is distinct from 80
+    or first_doc->>'issued_at' is null
+    or first_doc->>'payment_key' is distinct from '90000000-0000-0000-0000-000000000010'
+    or first_doc is distinct from printed_again
+ then raise exception 'Issue date, number, or snapshot changed on retry'; end if;
  if public.void_subscription_payment_if_current('90000000-0000-0000-0000-000000000010','stale attempt','2000-01-01')
  then raise exception 'Stale cancellation accepted'; end if;
 end $$;
