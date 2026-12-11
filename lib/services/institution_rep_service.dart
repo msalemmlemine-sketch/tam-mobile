@@ -41,15 +41,22 @@ class InstitutionRepService {
   }
 
   Future<InstitutionRepSnapshot?> snapshot() async {
-    if (PermissionService.role != AppRole.member ||
-        PermissionService.currentUser?.isActive != true ||
-        !CloudConfig.enabled ||
-        SupabaseService.session == null) return null;
+    final sessionId = SupabaseService.user?.id;
+    if (sessionId == null || !canUseSnapshot(sessionId)) return null;
     final result = await SupabaseService.client.rpc('my_institution_snapshot');
-    if (result == null) return null;
+    if (result == null || !canUseSnapshot(sessionId)) return null;
     return InstitutionRepSnapshot.fromJson(
       Map<String, dynamic>.from(result as Map),
     );
+  }
+  static bool canUseSnapshot(String sessionId) {
+    final local = PermissionService.currentUser;
+    return CloudConfig.enabled &&
+        SupabaseService.user?.id == sessionId &&
+        local?.cloudUserId == sessionId &&
+        local?.isActive == true &&
+        local?.mustChangePassword == false &&
+        PermissionService.role == AppRole.member;
   }
 }
 
@@ -59,12 +66,14 @@ class InstitutionRepSnapshot {
   final DateTime asOf;
   final int monthlyRate;
   final List<InstitutionRepMember> members;
+  final String? collectionPhone;
   const InstitutionRepSnapshot(
     this.institution,
     this.asOf,
     this.monthlyRate,
     this.members, {
     this.scope = "institution",
+    this.collectionPhone,
   });
 
   factory InstitutionRepSnapshot.fromJson(Map<String, dynamic> data) {
@@ -124,6 +133,7 @@ class InstitutionRepSnapshot {
         ledger,
         payments,
         institutionName: row["institution_name"] as String? ?? "",
+        scopeMemberId: row['id']?.toString(),
       );
     }).toList();
     return InstitutionRepSnapshot(
@@ -132,6 +142,7 @@ class InstitutionRepSnapshot {
       rate,
       list,
       scope: data["scope"] as String? ?? "institution",
+      collectionPhone: data['collection_phone'] as String?,
     );
   }
 }
@@ -140,6 +151,7 @@ class InstitutionRepMember {
   final String name;
   final String institutionName;
   final String status;
+  final String? scopeMemberId;
   final SubscriptionLedger ledger;
   final List<SubscriptionPayment> payments;
   const InstitutionRepMember(
@@ -148,5 +160,6 @@ class InstitutionRepMember {
     this.ledger,
     this.payments, {
     this.institutionName = "",
+    this.scopeMemberId,
   });
 }

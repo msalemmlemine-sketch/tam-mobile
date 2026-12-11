@@ -147,6 +147,8 @@ class ExportService {
     );
   }
 
+  Future<pw.ImageProvider?> loadOrganizationLogo() => _loadLogo();
+
   Future<pw.ImageProvider?> _loadLogo() async {
     try {
       final path = await _getSetting('org_logo_path');
@@ -774,7 +776,7 @@ class ExportService {
     final methodRef = payment.paymentReference?.trim() ?? '';
     doc.addPage(pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.symmetric(horizontal: 36, vertical: 30),
+      margin: const pw.EdgeInsets.symmetric(horizontal: 36, vertical: 18),
       textDirection: pw.TextDirection.rtl,
       theme: pw.ThemeData.withFont(base: regular, bold: bold),
       build: (_) => [
@@ -896,14 +898,16 @@ class ExportService {
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: includeCollectionHeader
-            ? const pw.EdgeInsets.symmetric(horizontal: 36, vertical: 30)
+            ? const pw.EdgeInsets.symmetric(horizontal: 36, vertical: 18)
             : const pw.EdgeInsets.all(25),
         textDirection: pw.TextDirection.rtl,
         theme: regular != null
             ? pw.ThemeData.withFont(base: regular, bold: bold ?? regular)
             : null,
         maxPages: 100,
-        header: (context) => unifiedHeader?.documentHeader(
+        header: (context) => includeCollectionHeader && context.pageNumber != 1
+            ? pw.SizedBox()
+            : (unifiedHeader?.documentHeader(
           organization: orgName,
           title: title,
           subtitle: 'تاريخ إعداد الكشف: $generatedAt',
@@ -915,7 +919,7 @@ class ExportService {
           generatedAt: generatedAt,
           regular: regular,
           bold: bold,
-        ),
+        )),
         footer: (context) => _buildFooter(context: context, organization: organization, regular: regular),
         build: (context) {
           final widgets = <pw.Widget>[];
@@ -946,8 +950,8 @@ class ExportService {
               ),
               headerDecoration: const pw.BoxDecoration(color: tableHeaderColor),
               headerAlignment: pw.Alignment.center,
-              headerHeight: 22,
-              cellHeight: 20,
+              headerHeight: includeCollectionHeader ? 19 : 22,
+              cellHeight: includeCollectionHeader ? 17 : 20,
               cellStyle: pw.TextStyle(font: regular, fontSize: 8, color: PdfColors.black),
               cellAlignment: pw.Alignment.center,
               rowDecoration: const pw.BoxDecoration(color: PdfColors.white),

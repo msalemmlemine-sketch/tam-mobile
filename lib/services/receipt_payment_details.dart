@@ -66,14 +66,14 @@ class ReceiptPaymentDetails {
       pw.Column(children: [
         pw.Row(children: [
           if (logo != null)
-            pw.Image(logo, width: 60, height: 60, fit: pw.BoxFit.contain),
+            pw.Image(logo, width: 52, height: 52, fit: pw.BoxFit.contain),
           pw.Expanded(
               child: pw.Text(organization,
                   textAlign: pw.TextAlign.center,
                   style: pw.TextStyle(font: bold, fontSize: 16, color: _ink))),
-          if (logo != null) pw.SizedBox(width: 60),
+          if (logo != null) pw.SizedBox(width: 52),
         ]),
-        pw.SizedBox(height: 8),
+        pw.SizedBox(height: 5),
         pw.Text(title,
             textAlign: pw.TextAlign.center,
             style: pw.TextStyle(font: bold, fontSize: 21, color: _ink)),
@@ -83,9 +83,9 @@ class ReceiptPaymentDetails {
               textAlign: pw.TextAlign.center,
               style: pw.TextStyle(font: regular, fontSize: 9)),
         ],
-        pw.SizedBox(height: 9),
+        pw.SizedBox(height: 6),
         build(bold, regular),
-        pw.SizedBox(height: 12),
+        pw.SizedBox(height: 8),
       ]);
 
   pw.Widget build(pw.Font bold, pw.Font regular) => pw.Container(
@@ -94,7 +94,7 @@ class ReceiptPaymentDetails {
           border: pw.Border.all(color: _line, width: .7),
           borderRadius: pw.BorderRadius.circular(8),
         ),
-        padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         child: pw.Column(
           children: [
             pw.Text('أمين المالية: عيسى باب محمد أعمش',
@@ -114,7 +114,7 @@ class ReceiptPaymentDetails {
                         letterSpacing: 1.15)),
               ]),
             ],
-            pw.SizedBox(height: 11),
+            pw.SizedBox(height: 7),
             pw.Row(children: [
               for (final (label, icon) in _rows)
                 pw.Expanded(

@@ -1,8 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:printing/printing.dart';
 
 import '../../services/institution_rep_service.dart';
+import '../../services/representative_analysis.dart';
+import '../../services/representative_overview.dart';
+import '../../services/representative_pdf.dart';
+import '../../services/representative_summary_pdf.dart';
+import '../../services/supabase_service.dart';
 
 class InstitutionRepScreen extends StatefulWidget {
   const InstitutionRepScreen({super.key});
@@ -15,6 +21,7 @@ class _InstitutionRepScreenState extends State<InstitutionRepScreen>
   final _service = InstitutionRepService();
   late Future<InstitutionRepSnapshot?> _future;
   Timer? _timer;
+  bool _exporting = false;
   @override
   void initState() {
     super.initState();
@@ -44,6 +51,70 @@ class _InstitutionRepScreenState extends State<InstitutionRepScreen>
       await next;
     } catch (_) {}
   }
+
+
+  Future<void> _export(
+    InstitutionRepSnapshot shown, {
+    InstitutionRepMember? member,
+    bool aggregate = false,
+  }) async {
+    if (_exporting) return;
+    final actor = SupabaseService.user?.id;
+    if (actor == null || !InstitutionRepService.canUseSnapshot(actor)) return;
+    setState(() => _exporting = true);
+    try {
+      final kind = aggregate ? 'كشف إجمالي' : member != null ? 'كشف فردي' : 'كشف جماعي';
+      final allowed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(kind),
+          content: Text(aggregate
+            ? 'يتضمن إجماليات المؤسسات فقط، دون أسماء أو تفاصيل دفعات فردية.'
+            : 'يتضمن بيانات اشتراكات ضمن نطاقك فقط. شاركه مع الجهة المخوّلة.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('مشاركة PDF')),
+          ],
+        ),
+      );
+      if (!mounted || allowed != true || !InstitutionRepService.canUseSnapshot(actor)) return;
+      final fresh = await _service.snapshot();
+      if (!mounted || !InstitutionRepService.canUseSnapshot(actor)) return;
+      if (fresh == null || fresh.scope != shown.scope ||
+          fresh.institution != shown.institution || fresh.members.isEmpty) {
+        _notice('لم يعد الكشف متاحًا. حدّث القائمة وأعد المحاولة.');
+        return;
+      }
+      final data = RepresentativeOverview.fromInstitution(fresh);
+      final memberId = member?.scopeMemberId;
+      final selected = memberId == null || memberId.isEmpty ? null : data.byScopedIdentity(memberId);
+      if (member != null && (selected == null || selected.name != member.name ||
+          selected.institution != member.institutionName)) {
+        _notice('تعذّر تحديد المنتسب بعد التحديث. حدّث القائمة وأعد الاختيار.');
+        return;
+      }
+      final bytes = aggregate
+        ? await RepresentativeSummaryPdf.build(
+            analysis: RepresentativeAnalysis.fromSnapshot(data),
+            asOf: data.asOf, scopeLabel: data.name,
+            collectionPhone: data.collectionPhone,
+          )
+        : await RepresentativePdf.build(data, member: selected);
+      if (!mounted || !InstitutionRepService.canUseSnapshot(actor)) return;
+      await Printing.sharePdf(
+        bytes: bytes,
+        filename: aggregate ? 'tam-institution-totals.pdf'
+          : member == null ? 'tam-group-subscriptions.pdf' : 'tam-member-subscription.pdf',
+      );
+    } catch (_) {
+      if (mounted) _notice('تعذّر إعداد ملف PDF. تحقّق من الاتصال ثم أعد المحاولة.');
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  void _notice(String message) => ScaffoldMessenger.of(context)
+    .showSnackBar(SnackBar(content: Text(message)));
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -114,6 +185,19 @@ class _InstitutionRepScreenState extends State<InstitutionRepScreen>
                   ),
                 ),
               ),
+              if (data.members.isNotEmpty)
+                Wrap(spacing: 8, runSpacing: 4, children: [
+                  OutlinedButton.icon(
+                    onPressed: _exporting ? null : () => _export(data),
+                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    label: const Text('كشف جماعي PDF'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _exporting ? null : () => _export(data, aggregate: true),
+                    icon: const Icon(Icons.summarize_outlined),
+                    label: const Text('كشف إجمالي PDF'),
+                  ),
+                ]),
               for (final m in data.members)
                 Card(
                   child: ExpansionTile(
@@ -122,6 +206,11 @@ class _InstitutionRepScreenState extends State<InstitutionRepScreen>
                       '${data.scope == 'district' ? m.institutionName + '\n' : ''}المستحق ${m.ledger.due} | المدفوع ${m.ledger.received} | الدين ${m.ledger.remaining}',
                     ),
                     children: [
+                      OutlinedButton.icon(
+                        onPressed: _exporting ? null : () => _export(data, member: m),
+                        icon: const Icon(Icons.picture_as_pdf_outlined),
+                        label: const Text('كشف فردي PDF'),
+                      ),
                       if (m.payments.isEmpty)
                         const ListTile(title: Text('لا توجد دفعات')),
                       for (final p in m.payments)

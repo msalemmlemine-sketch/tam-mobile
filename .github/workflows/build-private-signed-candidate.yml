@@ -1,7 +1,7 @@
 name: TAM platform finance — signed APK
 on:
   push:
-    branches: [dot/tam-unified-report-header]
+    branches: [dot/tam-representative-apk-154]
 permissions:
   contents: read
 
@@ -76,7 +76,30 @@ jobs:
           echo 'android.suppressUnsupportedCompileSdk=36' >> android/gradle.properties
           flutter pub get
           dart run flutter_launcher_icons
-      - run: flutter test --no-pub
+      - name: Run Flutter tests with synthetic multipage PDF fixtures
+        env:
+          TAM_HEADER_QA: ${{ runner.temp }}/tam-header-qa
+        run: flutter test --no-pub
+      - name: Verify the transfer header appears on page one only
+        run: |
+          set -euo pipefail
+          if ! command -v pdftotext >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends poppler-utils
+          fi
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, subprocess
+          folder = Path(os.environ["RUNNER_TEMP"]) / "tam-header-qa"
+          for name in ("indiv.pdf", "group.pdf", "aggregate.pdf", "staff.pdf"):
+              text = subprocess.check_output(["pdftotext", "-layout", str(folder / name), "-"], text=True)
+              pages = [page for page in text.split("\f") if page.strip()]
+              if len(pages) < 2 or pages[0].count("22222222") != 1 or any("22222222" in page for page in pages[1:]):
+                  raise SystemExit(f"Wrong first-page header in {name}")
+              if name == "aggregate.pdf" and "FixtureMemberSecret" in text:
+                  raise SystemExit("Aggregate report includes member names")
+              print(f"Verified {name}: {len(pages)} pages, header on the first only.")
+          PY
       - name: Build and sign APK with the existing signing identity
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -166,7 +189,7 @@ jobs:
           sdk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           aapt="$(find "$sdk/build-tools" -name aapt -type f | sort -V | tail -1)"
           apksigner="$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)"
-          "$aapt" dump badging "$apk" | grep -F "package: name='$EXPECTED_PACKAGE' versionCode='17' versionName='1.5.2'"
+          "$aapt" dump badging "$apk" | grep -F "package: name='$EXPECTED_PACKAGE' versionCode='19' versionName='1.5.4'"
           java --class-path "$(dirname "$apksigner")/lib/apksigner.jar" "$RUNNER_TEMP/TamCheckIdentity.java" "$apk" "$EXPECTED_CERT"
           printf '%s\n' 'The APK signature matches build-134.'
       - name: Encrypt output for private delivery
@@ -174,11 +197,11 @@ jobs:
           set -euo pipefail
           mkdir -p private-output
           recipient=.github/tam-build/receipt-recipient.crt
-          openssl cms -encrypt -binary -aes-256-gcm -in build/app/outputs/flutter-apk/app-release.apk -outform DER -out private-output/TAM-1.5.2.apk.cms "$recipient"
+          openssl cms -encrypt -binary -aes-256-gcm -in build/app/outputs/flutter-apk/app-release.apk -outform DER -out private-output/TAM-1.5.4.apk.cms "$recipient"
       - uses: actions/upload-artifact@v4
         with:
-          name: tam-union-1.5.2-apk-encrypted
-          path: private-output/TAM-1.5.2.apk.cms
+          name: tam-union-1.5.4-apk-encrypted
+          path: private-output/TAM-1.5.4.apk.cms
           retention-days: 3
           compression-level: 0
           if-no-files-found: error
